@@ -40,6 +40,13 @@ function safeEvents(events: readonly StatusEvent[]): StatusEvent[] {
   );
 }
 
+/** Restored arrays can hold null or non-object entries; skip them. */
+function hasApplication(data: Snapshot, applicationId: Id): boolean {
+  return data.applications.some(
+    (a) => typeof a === 'object' && a !== null && a.id === applicationId,
+  );
+}
+
 function currentOf(data: Snapshot, applicationId: Id): StatusEvent | undefined {
   return currentStatus(safeEvents(data.statusEvents), applicationId);
 }
@@ -51,7 +58,7 @@ export function mailSuggestion(
   mailDate: LocalDate | undefined,
   today: LocalDate,
 ): MailSuggestion {
-  if (!data.applications.some((a) => a.id === applicationId)) {
+  if (!hasApplication(data, applicationId)) {
     return { missing: true, reason: 'no_verdict', date: today };
   }
   const date = mailDate !== undefined && mailDate !== '' ? mailDate : today;
@@ -107,9 +114,10 @@ export function markFromMailOps(
   input: { status: StatusKey; occurredOn: LocalDate; note?: string },
   deps: Deps,
 ): { ops: WriteOp[]; eventId?: Id; missing: boolean } {
-  if (!data.applications.some((a) => a.id === applicationId)) {
+  if (!hasApplication(data, applicationId)) {
     return { ops: [], missing: true };
   }
+  if (!isLocalDate(input.occurredOn)) return { ops: [], missing: false };
   const current = currentOf(data, applicationId);
   if (current?.status === input.status) return { ops: [], missing: false };
   const ops = addStatusEventOps(

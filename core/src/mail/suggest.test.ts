@@ -264,6 +264,42 @@ describe('markFromMailOps', () => {
     expect(out).toEqual({ ops: [], missing: false });
   });
 
+  it('writes nothing for an invalid date', () => {
+    const s = snap([ev('e1', 'applied', '2026-11-10')]);
+    for (const occurredOn of ['2026-13-40', '']) {
+      expect(
+        markFromMailOps(
+          s,
+          APP,
+          { status: 'rejected', occurredOn },
+          fixedDeps(),
+        ),
+      ).toEqual({ ops: [], missing: false });
+    }
+  });
+
+  it('survives null and non-object entries in applications', () => {
+    const s = snap([ev('e1', 'applied', '2026-11-10')]);
+    s.applications.unshift(null as never, 7 as never);
+    const sug = mailSuggestion(
+      s,
+      APP,
+      { status: 'rejected', phrase: 'x' },
+      undefined,
+      '2026-11-27',
+    );
+    expect(sug.missing).toBe(false);
+    expect(sug.preset).toBe('rejected');
+    const out = markFromMailOps(
+      s,
+      APP,
+      { status: 'rejected', occurredOn: '2026-11-27' },
+      fixedDeps(),
+    );
+    expect(out.missing).toBe(false);
+    expect(out.ops).toHaveLength(1);
+  });
+
   it('is undone by voiding the event', () => {
     const s = snap([ev('e1', 'applied', '2026-11-10')]);
     const deps = fixedDeps();
