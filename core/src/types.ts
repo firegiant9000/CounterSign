@@ -38,6 +38,8 @@ export interface StatusEvent extends BaseRecord {
   occurredOn?: LocalDate;
   note?: string;
   voidedAt?: IsoInstant;
+  /** Set when the event was recorded from an email check. */
+  source?: 'email';
 }
 export interface DocumentRecord extends BaseRecord {
   label?: string;

@@ -178,6 +178,29 @@ describe('parseExport', () => {
     expect(parsed.file.data.statements).toEqual([statement]);
   });
 
+  it('round-trips a status event source', () => {
+    const app = { id: 'a1', createdAt: T };
+    const event = {
+      id: 'e1',
+      createdAt: '2026-11-27T10:00:00.000Z',
+      applicationId: 'a1',
+      status: 'rejected' as const,
+      occurredOn: '2026-11-27',
+      source: 'email' as const,
+    };
+    const snap: Snapshot = {
+      ...emptySnapshot(),
+      applications: [app],
+      statusEvents: [event],
+    };
+    const parsed = parseExport(
+      JSON.stringify(buildExport(snap, {}, { now: () => T })),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.file.data.statusEvents[0]?.source).toBe('email');
+  });
+
   it('restores an export without the new fields', () => {
     const result = parseExport(fixtureText);
     expect(result.ok).toBe(true);
