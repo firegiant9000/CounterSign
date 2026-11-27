@@ -238,6 +238,22 @@ describe('addStatusEventOps', () => {
     expect('occurredOn' in record).toBe(false);
     expect('note' in record).toBe(false);
   });
+
+  it('writes source when given', () => {
+    const ops = addStatusEventOps(
+      'a1',
+      { status: 'rejected', occurredOn: '2026-11-27', source: 'email' },
+      fixedDeps(),
+    );
+    const record = putRecord(ops, 'statusEvents') ?? {};
+    expect(record.source).toBe('email');
+  });
+
+  it('omits source when not given', () => {
+    const ops = addStatusEventOps('a1', { status: 'applied' }, fixedDeps());
+    const record = putRecord(ops, 'statusEvents') ?? {};
+    expect('source' in record).toBe(false);
+  });
 });
 
 describe('voidStatusEventOps', () => {

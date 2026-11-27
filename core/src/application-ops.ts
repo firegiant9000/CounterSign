@@ -136,7 +136,12 @@ export function updateApplicationOps(
 
 export function addStatusEventOps(
   applicationId: Id,
-  input: { status: StatusKey; occurredOn?: LocalDate; note?: string },
+  input: {
+    status: StatusKey;
+    occurredOn?: LocalDate;
+    note?: string;
+    source?: 'email';
+  },
   deps: Deps,
 ): WriteOp[] {
   const event: StatusEvent = {
@@ -149,6 +154,7 @@ export function addStatusEventOps(
     event.occurredOn = input.occurredOn;
   }
   if (input.note !== undefined && !isBlank(input.note)) event.note = input.note;
+  if (input.source === 'email') event.source = 'email';
   return [{ kind: 'put', store: 'statusEvents', record: event }];
 }
 
