@@ -30,8 +30,9 @@ const SKIPPED = new Set(['script', 'style']);
 // - GATHER_LIMIT non-whitespace characters. Layout whitespace and block edges
 //   do not count, so the collapsed text still reaches MAIL_LIMITS.text when the
 //   body has that much real text.
-// - RAW_CEILING raw characters, so a body of whitespace-only elements, which
-//   never raises the non-whitespace count, cannot build an unbounded string.
+// - RAW_CEILING characters of gathered (already collapsed) text, a backstop on
+//   the string size. Whitespace is collapsed while gathering, so spacer cells
+//   add nothing and the ceiling is rarely the limit that bites.
 const GATHER_LIMIT = MAIL_LIMITS.text;
 const RAW_CEILING = 8 * GATHER_LIMIT;
 
@@ -49,6 +50,30 @@ function collapse(text: string): string {
     .trim();
 }
 
+// The gathered text is kept collapsed as it grows (same result as collapse()):
+// it never holds two whitespace characters in a row, and a line break wins over
+// a space. Spacer cells such as &nbsp; therefore add nothing.
+
+/** Adds a pending space unless the text is empty or already ends in whitespace. */
+function addSpace(text: string): string {
+  return text === '' || /\s$/.test(text) ? text : text + ' ';
+}
+
+/** Adds a line break, replacing a trailing space and never doubling one. */
+function addBreak(text: string): string {
+  if (text === '' || text.endsWith('\n')) return text;
+  return (text.endsWith(' ') ? text.slice(0, -1) : text) + '\n';
+}
+
+/** Adds the text of one text node, whose whitespace runs are already single spaces. */
+function addFlat(text: string, flat: string): string {
+  const body = flat.trim();
+  if (body === '') return addSpace(text);
+  const lead = flat.startsWith(' ') ? addSpace(text) : text;
+  const done = lead + body;
+  return flat.endsWith(' ') ? done + ' ' : done;
+}
+
 function gather(node: Node, soFar: Gathered): Gathered {
   if (soFar.count > GATHER_LIMIT || soFar.text.length > RAW_CEILING) {
     return soFar;
@@ -57,19 +82,25 @@ function gather(node: Node, soFar: Gathered): Gathered {
     // Source whitespace is not a line break in HTML, so flatten it here.
     const flat = (node.textContent ?? '').replace(/\s+/g, ' ');
     return {
-      text: soFar.text + flat,
+      text: addFlat(soFar.text, flat),
       count: soFar.count + flat.replace(/\s/g, '').length,
     };
   }
   if (node.nodeType !== 1) return soFar;
   const tag = (node as Element).tagName.toLowerCase();
   if (SKIPPED.has(tag)) return soFar;
-  const edge = BLOCKS.has(tag) ? '\n' : '';
+  const isBlock = BLOCKS.has(tag);
   const inner = Array.from(node.childNodes).reduce(
     (acc: Gathered, child) => gather(child, acc),
-    { text: soFar.text + edge, count: soFar.count },
+    {
+      text: isBlock ? addBreak(soFar.text) : soFar.text,
+      count: soFar.count,
+    },
   );
-  return { text: inner.text + edge, count: inner.count };
+  return {
+    text: isBlock ? addBreak(inner.text) : inner.text,
+    count: inner.count,
+  };
 }
 
 /** Collapse, cut to the limit, then drop whitespace left at the cut. */

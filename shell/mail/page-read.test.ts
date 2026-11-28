@@ -207,14 +207,29 @@ describe('readGmail', () => {
     expect(spies.some((s) => s.mock.calls.length > 0)).toBe(true);
   });
 
-  it('stops walking 50,000 whitespace-only elements', () => {
+  it('keeps real text after 50,000 whitespace-only elements, and stays bounded', () => {
+    // Whitespace is collapsed while gathering, so these add nothing and the
+    // marker now fits. The bound is proved by the second half: 50,000 real
+    // elements are cut at the 4,000 character cap.
     const body = '<div> </div>'.repeat(50_000) + '<div>MARKERWORD</div>';
     const doc = parse(message({ ...FIRST, body }));
-    let text: string | undefined;
-    expect(() => {
-      text = readGmail(doc, '').text;
-    }).not.toThrow();
-    expect(text ?? '').not.toContain('MARKERWORD');
+    expect(readGmail(doc, '').text).toBe('MARKERWORD');
+    const many = parse(
+      message({ ...FIRST, body: '<div>word</div>'.repeat(50_000) }),
+    );
+    const text = readGmail(many, '').text ?? '';
+    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(text.length).toBeGreaterThan(3000);
+  });
+
+  it('reads past 40,000 &nbsp; spacer cells', () => {
+    const body =
+      'First sentence here.' +
+      '<table><tr><td>&nbsp;</td></tr></table>'.repeat(40_000) +
+      'Second sentence MARKERWORD.';
+    const doc = parse(message({ ...FIRST, body }));
+    const text = readGmail(doc, '').text ?? '';
+    expect(text).toBe('First sentence here.\nSecond sentence MARKERWORD.');
   });
 
   it('changes nothing and dispatches nothing', () => {
