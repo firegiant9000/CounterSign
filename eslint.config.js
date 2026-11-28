@@ -139,29 +139,36 @@ const memberSelectors = (names) => [
 /** @param {string[]} selectors */
 const asFillSyntax = (selectors) =>
   selectors.map((selector) => ({ selector, message: FILL_PAGE_MESSAGE }));
-const fillCallSyntax = asFillSyntax(
-  callSelectors(['createEvent', 'execCommand']),
-);
+// The mail page script (shell/mail/page/** and entrypoints/mail.ts) reads the
+// open message and changes nothing. It reuses the selector arrays below under
+// its own message.
+const MAIL_PAGE_MESSAGE = 'The mail page script only reads the open message.';
+/** @param {string[]} selectors */
+const asMailSyntax = (selectors) =>
+  selectors.map((selector) => ({ selector, message: MAIL_PAGE_MESSAGE }));
+const callSelectorList = callSelectors(['createEvent', 'execCommand']);
+const fillCallSyntax = asFillSyntax(callSelectorList);
 // Plain member access is banned, not just calls, so el.focus.call(el),
 // Reflect.apply(el.focus, ...) and const f = el.scrollIntoView are caught too.
-const fillActionSyntax = asFillSyntax(
-  memberSelectors([
-    'submit',
-    'requestSubmit',
-    'click',
-    'focus',
-    'blur',
-    'scrollIntoView',
-  ]),
-);
-const fillDispatchSyntax = asFillSyntax(memberSelectors(['dispatchEvent']));
+const actionSelectorList = memberSelectors([
+  'submit',
+  'requestSubmit',
+  'click',
+  'focus',
+  'blur',
+  'scrollIntoView',
+]);
+const fillActionSyntax = asFillSyntax(actionSelectorList);
+const dispatchSelectorList = memberSelectors(['dispatchEvent']);
+const fillDispatchSyntax = asFillSyntax(dispatchSelectorList);
 /** @param {string} pattern */
 const eventCtorSelectors = (pattern) => [
   `NewExpression[callee.name=${pattern}]`,
   `NewExpression[callee.property.name=${pattern}]`,
   `NewExpression[callee.property.value=${pattern}]`,
 ];
-const fillEventCtorSyntax = asFillSyntax(eventCtorSelectors('/Event$/'));
+const eventCtorSelectorList = eventCtorSelectors('/Event$/');
+const fillEventCtorSyntax = asFillSyntax(eventCtorSelectorList);
 // events.ts: every name longer than Event stays banned, and a plain Event is
 // banned unless its first argument is the literal 'input' or 'change'.
 const notInputOrChange =
@@ -172,43 +179,42 @@ const fillPlainEventCtorSyntax = asFillSyntax([
   `NewExpression[callee.property.name='Event']${notInputOrChange}`,
   `NewExpression[callee.property.value='Event']${notInputOrChange}`,
 ]);
-const fillDomSyntax = asFillSyntax(
-  memberSelectors([
-    'createElement',
-    'setAttribute',
-    'removeAttribute',
-    'toggleAttribute',
-    'dataset',
-    'innerHTML',
-    'outerHTML',
-    'insertAdjacentHTML',
-    'append',
-    'appendChild',
-    'setAttributeNS',
-    'removeAttributeNS',
-    'setAttributeNode',
-    'removeAttributeNode',
-    'insertAdjacentElement',
-    'insertBefore',
-    'removeChild',
-    'replaceChild',
-    'replaceChildren',
-    'replaceWith',
-    'prepend',
-    'before',
-    'after',
-    'remove',
-    'reset',
-    'addEventListener',
-    'removeEventListener',
-    'attachShadow',
-    'insertAdjacentText',
-    'setHTMLUnsafe',
-    'write',
-    'writeln',
-    'normalize',
-  ]),
-);
+const domSelectorList = memberSelectors([
+  'createElement',
+  'setAttribute',
+  'removeAttribute',
+  'toggleAttribute',
+  'dataset',
+  'innerHTML',
+  'outerHTML',
+  'insertAdjacentHTML',
+  'append',
+  'appendChild',
+  'setAttributeNS',
+  'removeAttributeNS',
+  'setAttributeNode',
+  'removeAttributeNode',
+  'insertAdjacentElement',
+  'insertBefore',
+  'removeChild',
+  'replaceChild',
+  'replaceChildren',
+  'replaceWith',
+  'prepend',
+  'before',
+  'after',
+  'remove',
+  'reset',
+  'addEventListener',
+  'removeEventListener',
+  'attachShadow',
+  'insertAdjacentText',
+  'setHTMLUnsafe',
+  'write',
+  'writeln',
+  'normalize',
+]);
+const fillDomSyntax = asFillSyntax(domSelectorList);
 // classList and style are readable, but changing them is not.
 /**
  * @param {string} object
@@ -239,7 +245,7 @@ const ASSIGNED = [
 ];
 // `.add` and `.toggle` are banned on classList only: scan.ts and label.ts call
 // Set.add.
-const fillMutationSyntax = asFillSyntax([
+const mutationSelectorList = [
   "CallExpression[callee.object.name='Object'][callee.property.name='assign']",
   "CallExpression[callee.object.name='Object'][callee.property.value='assign']",
   ...objectCallSelectors('classList', ['add', 'remove', 'toggle', 'replace']),
@@ -248,7 +254,8 @@ const fillMutationSyntax = asFillSyntax([
   `AssignmentExpression[left.type='MemberExpression'][left.property.value=${callNames(ASSIGNED)}]`,
   'AssignmentExpression[left.object.property.name=/^(style|classList)$/]',
   'AssignmentExpression[left.object.property.value=/^(style|classList)$/]',
-]);
+];
+const fillMutationSyntax = asFillSyntax(mutationSelectorList);
 // Only the injector and the page script's entry point may name the fill script
 // or its hook, so no other file can inject or call it.
 const FILL_NAME_MESSAGE =
@@ -295,13 +302,46 @@ const siblingControllerImport = {
 };
 /** @param {object[]} patterns */
 const restrictImports = (...patterns) => ['error', { patterns }];
-const fillLeakSyntax = asFillSyntax([
+const leakSelectorList = [
   `Identifier[name=${callNames(['console', 'localStorage', 'sessionStorage', 'postMessage'])}]`,
   // The Identifier selector already catches these by name, so a computed
   // string is the only member form left to add.
   `MemberExpression[property.value=${callNames(['console', 'localStorage', 'sessionStorage', 'postMessage'])}]`,
   ...memberSelectors(['cookie']),
+];
+const fillLeakSyntax = asFillSyntax(leakSelectorList);
+// Mail-only bans: no member assignment of any kind, no delete, no change to
+// the selection, and no dispatch or event constructor (no exception).
+const mailOnlySyntax = asMailSyntax([
+  "AssignmentExpression[left.type='MemberExpression']",
+  "UpdateExpression[argument.type='MemberExpression']",
+  "UnaryExpression[operator='delete']",
+  ...memberSelectors([
+    'removeAllRanges',
+    'addRange',
+    'removeRange',
+    'collapse',
+    'collapseToStart',
+    'collapseToEnd',
+    'extend',
+    'selectAllChildren',
+    'setBaseAndExtent',
+    'setPosition',
+    'empty',
+    'deleteFromDocument',
+    'modify',
+  ]),
 ]);
+const mailSyntax = [
+  ...asMailSyntax(callSelectorList),
+  ...asMailSyntax(actionSelectorList),
+  ...asMailSyntax(dispatchSelectorList),
+  ...asMailSyntax(eventCtorSelectorList),
+  ...asMailSyntax(domSelectorList),
+  ...asMailSyntax(mutationSelectorList),
+  ...asMailSyntax(leakSelectorList),
+  ...mailOnlySyntax,
+];
 
 export default defineConfig(
   {
@@ -568,6 +608,26 @@ export default defineConfig(
         ...fillDomSyntax,
         ...fillMutationSyntax,
         ...fillLeakSyntax,
+      ],
+    },
+  },
+  // The mail page script only reads the open message. No exception applies,
+  // so this block restates the shared lists and adds the mail lists.
+  {
+    files: ['shell/mail/page/**', 'entrypoints/mail.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...tabsSyntax,
+        ...scriptingSyntax,
+        ...fillNameSyntax,
+        ...mailSyntax,
       ],
     },
   },

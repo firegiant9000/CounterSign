@@ -996,6 +996,104 @@ describe('fill page guard', { timeout: 60_000 }, () => {
   });
 });
 
+describe('mail page guard', { timeout: 60_000 }, () => {
+  const mailMessage = 'The mail page script only reads the open message.';
+  const mailFiles = ['shell/mail/page/read.ts', 'entrypoints/mail.ts'];
+  // Probe paths do not exist on disk, so switch type information off.
+  const syntaxLint = new ESLint({
+    cwd: resolve(import.meta.dirname, '..'),
+    overrideConfig: tseslint.configs.disableTypeChecked,
+  });
+  async function syntaxMessages(code: string, filePath: string) {
+    const [result] = await syntaxLint.lintText(code, { filePath });
+    const found = result?.messages ?? [];
+    expect(found.filter((m) => m.fatal)).toEqual([]);
+    return found;
+  }
+
+  const rejected = [
+    // Everything the fill page guard rejects.
+    'form.submit();',
+    'el.click();',
+    'el.focus();',
+    'el.dispatchEvent(e);',
+    "new Event('input');",
+    "new MouseEvent('x');",
+    "document.createElement('a');",
+    "el.setAttribute('a', 'b');",
+    'el.remove();',
+    "el.addEventListener('x', f);",
+    "el.classList.add('x');",
+    'Object.assign(el, {});',
+    'console.log(1);',
+    "localStorage.getItem('a');",
+    "postMessage('a');",
+    'document.cookie;',
+    "document.execCommand('copy');",
+    // Any member assignment.
+    "el.value = 'x';",
+    'el.checked = true;',
+    "el.textContent = '';",
+    "out.text = 'x';",
+    'a[b] = 1;',
+    'el.scrollTop += 1;',
+    'el.count++;',
+    'delete el.x;',
+    // Selection changes.
+    'sel.removeAllRanges();',
+    'sel.addRange(r);',
+    'sel.collapse(n);',
+    'sel.collapseToStart();',
+    'sel.collapseToEnd();',
+    'sel.extend(n);',
+    'sel.selectAllChildren(n);',
+    'sel.setBaseAndExtent(a, 0, b, 0);',
+    'sel.setPosition(n);',
+    'sel.empty();',
+    'sel.deleteFromDocument();',
+    "sel.modify('move', 'forward', 'word');",
+  ];
+  describe.each(mailFiles)('in %s', (file) => {
+    it.each(rejected)('rejects %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(found.some((m) => m.message === mailMessage)).toBe(true);
+    });
+    it.each([
+      ['fetch("x");', 'This extension makes no network requests.'],
+      [
+        'browser.tabs.query({});',
+        'Use tabs only in open-dashboard.ts, capture/inject.ts or fill/inject.ts.',
+      ],
+      [
+        'browser.scripting.executeScript({});',
+        'Inject only through shell/capture/inject.ts or shell/fill/inject.ts.',
+      ],
+    ])('rejects %s with its existing message', async (code, message) => {
+      const found = await syntaxMessages(code, file);
+      // no-restricted-globals prefixes its own text to the custom message.
+      expect(found.some((m) => m.message.includes(message))).toBe(true);
+    });
+    it.each([
+      "doc.querySelectorAll('div.adn');",
+      "el.getAttribute('email');",
+      'const t = el.innerText;',
+      "String(window.getSelection() ?? '');",
+      "const out = { client: 'gmail', ...(t ? { text: t } : {}) };",
+      'let n = 0; n += 1;',
+      'text.slice(0, 4000);',
+    ])('allows %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(
+        found.filter((m) => m.ruleId?.startsWith('no-restricted')),
+      ).toEqual([]);
+    });
+  });
+  it('does not reach other files', async () => {
+    const found = await syntaxMessages("el.value = 'x';", 'shell/ui/x.ts');
+    expect(found.some((m) => m.message === mailMessage)).toBe(false);
+  });
+});
+
 describe(
   'core/ restrictions still bite alongside the network rules',
   { timeout: 60_000 },
