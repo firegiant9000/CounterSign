@@ -1,0 +1,176 @@
+// @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Window } from 'happy-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readGmail } from './page/read';
+
+function parse(html: string): Document {
+  const window = new Window({ url: 'https://mail.google.com/mail/u/0/' });
+  window.document.write(`<html><body>${html}</body></html>`);
+  return window.document as unknown as Document;
+}
+
+interface Msg {
+  name?: string;
+  email?: string;
+  date?: string | null;
+  dateText?: string;
+  body: string;
+}
+
+function message(m: Msg): string {
+  const email = m.email ?? 'jobs@acme.example';
+  const nameAttr = m.name === undefined ? '' : ` name="${m.name}"`;
+  const g3 =
+    m.date === null
+      ? ''
+      : `<span class="g3"${m.date === undefined ? '' : ` title="${m.date}"`}>${m.dateText ?? 'Nov 20'}</span>`;
+  return `<div class="adn"><span class="gD" email="${email}"${nameAttr}>x</span>${g3}<div class="a3s">${m.body}</div></div>`;
+}
+
+const SUBJECT = '<h2 class="hP">Your application to Acme</h2>';
+const FIRST: Msg = {
+  name: 'Acme Recruiting',
+  date: 'Nov 20, 2026, 10:14 AM',
+  body: 'Thanks for applying',
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('readGmail', () => {
+  it('reads one message', () => {
+    const doc = parse(SUBJECT + message(FIRST));
+    expect(readGmail(doc, '')).toEqual({
+      client: 'gmail',
+      source: 'message',
+      senderName: 'Acme Recruiting',
+      senderAddress: 'jobs@acme.example',
+      subject: 'Your application to Acme',
+      sentText: 'Nov 20, 2026, 10:14 AM',
+      text: 'Thanks for applying',
+    });
+  });
+
+  it('reads only the last of three messages', () => {
+    const doc = parse(
+      SUBJECT +
+        message({ ...FIRST, name: 'One', body: 'alpha marker' }) +
+        message({ ...FIRST, name: 'Two', body: 'beta marker' }) +
+        message({
+          name: 'Three',
+          email: 'three@acme.example',
+          date: 'Nov 22',
+          body: 'gamma',
+        }),
+    );
+    const r = readGmail(doc, '');
+    expect(r.senderName).toBe('Three');
+    expect(r.senderAddress).toBe('three@acme.example');
+    expect(r.sentText).toBe('Nov 22');
+    expect(r.text).toBe('gamma');
+    expect(r.text).not.toMatch(/marker/);
+  });
+
+  it('keeps block lines apart', () => {
+    const doc = parse(
+      SUBJECT +
+        message({
+          ...FIRST,
+          body: '<div>Hi Sam,</div><div>Thank you for applying</div><div>Regards</div>',
+        }),
+    );
+    const text = readGmail(doc, '').text ?? '';
+    expect(text).toMatch(/Sam,\s+Thank you for applying\s+Regards/);
+    expect(text).toContain('\n');
+    expect(text).not.toContain('Sam,Thank');
+  });
+
+  it('turns br and paragraphs into line breaks and other runs into one space', () => {
+    const doc = parse(message({ ...FIRST, body: 'a   b<br>c<p>d</p>e \t f' }));
+    expect(readGmail(doc, '').text).toBe('a b\nc\nd\ne f');
+  });
+
+  it('cuts a 50,000 character body to the limit', () => {
+    const doc = parse(message({ ...FIRST, body: 'word '.repeat(10_000) }));
+    const text = readGmail(doc, '').text ?? '';
+    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(text.length).toBeGreaterThan(3000);
+  });
+
+  it('uses a selection as the text and still reads the rest', () => {
+    const doc = parse(SUBJECT + message(FIRST));
+    const r = readGmail(doc, 'We have decided not to proceed.');
+    expect(r.source).toBe('selection');
+    expect(r.text).toBe('We have decided not to proceed.');
+    expect(r.senderAddress).toBe('jobs@acme.example');
+    expect(r.subject).toBe('Your application to Acme');
+  });
+
+  it('cuts a 9,000 character selection to 4,000', () => {
+    const doc = parse(SUBJECT + message(FIRST));
+    expect((readGmail(doc, 'x'.repeat(9000)).text ?? '').length).toBe(4000);
+  });
+
+  it('falls back to the date text when span.g3 has no title', () => {
+    const doc = parse(
+      message({ ...FIRST, date: undefined, dateText: 'Nov 21' }),
+    );
+    expect(readGmail(doc, '').sentText).toBe('Nov 21');
+  });
+
+  it('has no sentText key without span.g3', () => {
+    const doc = parse(message({ ...FIRST, date: null }));
+    expect('sentText' in readGmail(doc, '')).toBe(false);
+  });
+
+  it('has no senderName key without a name attribute', () => {
+    const doc = parse(message({ ...FIRST, name: undefined }));
+    const r = readGmail(doc, '');
+    expect('senderName' in r).toBe(false);
+    expect(r.senderAddress).toBe('jobs@acme.example');
+  });
+
+  it('returns only client and source on an inbox list', () => {
+    const doc = parse(SUBJECT + '<table><tr><td>Inbox row</td></tr></table>');
+    expect(readGmail(doc, '')).toEqual({ client: 'gmail', source: 'none' });
+  });
+
+  it('uses a selection even with no open message', () => {
+    const doc = parse('<table><tr><td>Inbox row</td></tr></table>');
+    expect(readGmail(doc, 'picked text')).toEqual({
+      client: 'gmail',
+      source: 'selection',
+      text: 'picked text',
+    });
+  });
+
+  it('changes nothing and dispatches nothing', () => {
+    const doc = parse(SUBJECT + message(FIRST) + message(FIRST));
+    const spy = vi.spyOn(EventTarget.prototype, 'dispatchEvent');
+    const before = doc.documentElement.outerHTML;
+    readGmail(doc, '');
+    readGmail(doc, 'picked');
+    expect(doc.documentElement.outerHTML).toBe(before);
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('mail page sources', () => {
+  const read = (rel: string): string =>
+    readFileSync(join(import.meta.dirname, '..', '..', rel), 'utf8');
+
+  it('read.ts never touches the selection, the page title or the console', () => {
+    const src = read('shell/mail/page/read.ts');
+    expect(src).not.toContain('getSelection');
+    expect(src).not.toMatch(/\b(doc|document)\.title\b/);
+    expect(src).not.toContain('console');
+  });
+
+  it('the entrypoint calls getSelection exactly once', () => {
+    const src = read('entrypoints/mail.ts');
+    expect(src.match(/getSelection/g)).toHaveLength(1);
+  });
+});
