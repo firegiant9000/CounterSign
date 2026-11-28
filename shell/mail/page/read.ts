@@ -26,10 +26,14 @@ const BLOCKS = new Set([
   'table',
 ]);
 const SKIPPED = new Set(['script', 'style']);
-// Stop gathering once this many non-whitespace characters are held. Layout
-// whitespace and block edges do not count, so the collapsed text still reaches
-// MAIL_LIMITS.text when the body has that much real text, and a huge body stays cheap.
+// Stop gathering at whichever limit is hit first:
+// - GATHER_LIMIT non-whitespace characters. Layout whitespace and block edges
+//   do not count, so the collapsed text still reaches MAIL_LIMITS.text when the
+//   body has that much real text.
+// - RAW_CEILING raw characters, so a body of whitespace-only elements, which
+//   never raises the non-whitespace count, cannot build an unbounded string.
 const GATHER_LIMIT = MAIL_LIMITS.text;
+const RAW_CEILING = 8 * GATHER_LIMIT;
 
 interface Gathered {
   text: string;
@@ -46,7 +50,9 @@ function collapse(text: string): string {
 }
 
 function gather(node: Node, soFar: Gathered): Gathered {
-  if (soFar.count > GATHER_LIMIT) return soFar;
+  if (soFar.count > GATHER_LIMIT || soFar.text.length > RAW_CEILING) {
+    return soFar;
+  }
   if (node.nodeType === 3) {
     // Source whitespace is not a line break in HTML, so flatten it here.
     const flat = (node.textContent ?? '').replace(/\s+/g, ' ');

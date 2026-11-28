@@ -11,14 +11,28 @@ function parse(html: string): Document {
   return window.document as unknown as Document;
 }
 
-/** Spies on the prototype in the fixture window's chain that owns dispatchEvent. */
-function spyOnDispatch(doc: Document) {
-  let proto: object | null = Object.getPrototypeOf(doc.body) as object | null;
+function dispatchOwner(node: object): object {
+  let proto: object | null = Object.getPrototypeOf(node) as object | null;
   while (proto && !Object.hasOwn(proto, 'dispatchEvent')) {
     proto = Object.getPrototypeOf(proto) as object | null;
   }
   if (!proto) throw new Error('no dispatchEvent in the fixture chain');
-  return vi.spyOn(proto as EventTarget, 'dispatchEvent');
+  return proto;
+}
+
+/**
+ * Spies on each distinct prototype in the fixture window that owns
+ * dispatchEvent for an element, the document and a text node.
+ */
+function spyOnDispatch(doc: Document) {
+  const owners = new Set([
+    dispatchOwner(doc.body),
+    dispatchOwner(doc),
+    dispatchOwner(doc.createTextNode('t')),
+  ]);
+  return [...owners].map((proto) =>
+    vi.spyOn(proto as EventTarget, 'dispatchEvent'),
+  );
 }
 
 interface Msg {
@@ -187,20 +201,30 @@ describe('readGmail', () => {
     const win = doc.defaultView as unknown as {
       Event: new (type: string) => Event;
     };
-    const spy = spyOnDispatch(doc);
+    const spies = spyOnDispatch(doc);
     doc.body.dispatchEvent(new win.Event('x'));
     // happy-dom re-enters dispatchEvent up the parent chain, so more than one call.
-    expect(spy).toHaveBeenCalled();
+    expect(spies.some((s) => s.mock.calls.length > 0)).toBe(true);
+  });
+
+  it('stops walking 50,000 whitespace-only elements', () => {
+    const body = '<div> </div>'.repeat(50_000) + '<div>MARKERWORD</div>';
+    const doc = parse(message({ ...FIRST, body }));
+    let text: string | undefined;
+    expect(() => {
+      text = readGmail(doc, '').text;
+    }).not.toThrow();
+    expect(text ?? '').not.toContain('MARKERWORD');
   });
 
   it('changes nothing and dispatches nothing', () => {
     const doc = parse(SUBJECT + message(FIRST) + message(FIRST));
-    const spy = spyOnDispatch(doc);
+    const spies = spyOnDispatch(doc);
     const before = doc.documentElement.outerHTML;
     readGmail(doc, '');
     readGmail(doc, 'picked');
     expect(doc.documentElement.outerHTML).toBe(before);
-    expect(spy).not.toHaveBeenCalled();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
 });
 
