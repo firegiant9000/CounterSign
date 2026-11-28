@@ -1039,6 +1039,15 @@ describe('mail page guard', { timeout: 60_000 }, () => {
     'el.scrollTop += 1;',
     'el.count++;',
     'delete el.x;',
+    // Destructuring and loop targets write too.
+    '[el.x] = arr;',
+    '({ a: el.x } = o);',
+    '({ ...el.x } = o);',
+    '[...el.x] = arr;',
+    '[el.x = 1] = arr;',
+    '({ a: el.x = 1 } = o);',
+    'for (el.x of arr) {}',
+    'for (el.x in o) {}',
     // Selection changes.
     'sel.removeAllRanges();',
     'sel.addRange(r);',
@@ -1080,6 +1089,11 @@ describe('mail page guard', { timeout: 60_000 }, () => {
       "String(window.getSelection() ?? '');",
       "const out = { client: 'gmail', ...(t ? { text: t } : {}) };",
       'let n = 0; n += 1;',
+      'const [a, b] = arr;',
+      'const { x } = o;',
+      'for (const n of nodes) {}',
+      'const { a = el.x } = o;',
+      'const o = { a: el.x };',
       'text.slice(0, 4000);',
     ])('allows %s', async (code) => {
       const found = await syntaxMessages(code, file);

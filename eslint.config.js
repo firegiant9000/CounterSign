@@ -316,6 +316,13 @@ const mailOnlySyntax = asMailSyntax([
   "AssignmentExpression[left.type='MemberExpression']",
   "UpdateExpression[argument.type='MemberExpression']",
   "UnaryExpression[operator='delete']",
+  // A member in a destructuring pattern or a loop head is a write target too.
+  'ArrayPattern > MemberExpression',
+  'ObjectPattern > Property > MemberExpression.value',
+  'RestElement > MemberExpression.argument',
+  'AssignmentPattern > MemberExpression.left',
+  'ForOfStatement > MemberExpression.left',
+  'ForInStatement > MemberExpression.left',
   ...memberSelectors([
     'removeAllRanges',
     'addRange',
