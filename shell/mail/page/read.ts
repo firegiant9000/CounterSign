@@ -26,8 +26,16 @@ const BLOCKS = new Set([
   'table',
 ]);
 const SKIPPED = new Set(['script', 'style']);
-// Stop gathering once this much raw text is held, so a huge body stays cheap.
-const GATHER_LIMIT = MAIL_LIMITS.text * 2;
+// Stop gathering once this many non-whitespace characters are held. Layout
+// whitespace and block edges do not count, so the collapsed text still reaches
+// MAIL_LIMITS.text when the body has that much real text, and a huge body stays cheap.
+const GATHER_LIMIT = MAIL_LIMITS.text;
+
+interface Gathered {
+  text: string;
+  /** Non-whitespace characters in `text`. */
+  count: number;
+}
 
 /** Collapses whitespace: a run with a line break becomes "\n", any other run one space. */
 function collapse(text: string): string {
@@ -37,22 +45,30 @@ function collapse(text: string): string {
     .trim();
 }
 
-function gather(node: Node, soFar: string): string {
-  if (soFar.length > GATHER_LIMIT) return soFar;
+function gather(node: Node, soFar: Gathered): Gathered {
+  if (soFar.count > GATHER_LIMIT) return soFar;
   if (node.nodeType === 3) {
     // Source whitespace is not a line break in HTML, so flatten it here.
-    return soFar + (node.textContent ?? '').replace(/\s+/g, ' ');
+    const flat = (node.textContent ?? '').replace(/\s+/g, ' ');
+    return {
+      text: soFar.text + flat,
+      count: soFar.count + flat.replace(/\s/g, '').length,
+    };
   }
   if (node.nodeType !== 1) return soFar;
   const tag = (node as Element).tagName.toLowerCase();
   if (SKIPPED.has(tag)) return soFar;
   const edge = BLOCKS.has(tag) ? '\n' : '';
-  return (
-    Array.from(node.childNodes).reduce(
-      (acc: string, child) => gather(child, acc),
-      soFar + edge,
-    ) + edge
+  const inner = Array.from(node.childNodes).reduce(
+    (acc: Gathered, child) => gather(child, acc),
+    { text: soFar.text + edge, count: soFar.count },
   );
+  return { text: inner.text + edge, count: inner.count };
+}
+
+/** Collapse, cut to the limit, then drop whitespace left at the cut. */
+function capped(raw: string): string {
+  return collapse(raw).slice(0, MAIL_LIMITS.text).trimEnd();
 }
 
 function text(value: string | null | undefined, limit: number): string {
@@ -75,18 +91,16 @@ export function readGmail(doc: Document, selection: string): MailReading {
     sender?.getAttribute('email'),
     MAIL_LIMITS.senderAddress,
   );
+  const picked = capped(selection);
   const subject = text(
-    message ? doc.querySelector(SUBJECT)?.textContent : '',
+    message || picked ? doc.querySelector(SUBJECT)?.textContent : '',
     MAIL_LIMITS.subject,
   );
   const sentText = text(
     sent?.getAttribute('title') || sent?.textContent,
     MAIL_LIMITS.sentText,
   );
-  const picked = collapse(selection).slice(0, MAIL_LIMITS.text);
-  const read = body
-    ? collapse(gather(body, '')).slice(0, MAIL_LIMITS.text)
-    : '';
+  const read = body ? capped(gather(body, { text: '', count: 0 }).text) : '';
   const bodyText = picked || read;
   const source = picked ? 'selection' : read ? 'message' : 'none';
 

@@ -11,6 +11,16 @@ function parse(html: string): Document {
   return window.document as unknown as Document;
 }
 
+/** Spies on the prototype in the fixture window's chain that owns dispatchEvent. */
+function spyOnDispatch(doc: Document) {
+  let proto: object | null = Object.getPrototypeOf(doc.body) as object | null;
+  while (proto && !Object.hasOwn(proto, 'dispatchEvent')) {
+    proto = Object.getPrototypeOf(proto) as object | null;
+  }
+  if (!proto) throw new Error('no dispatchEvent in the fixture chain');
+  return vi.spyOn(proto as EventTarget, 'dispatchEvent');
+}
+
 interface Msg {
   name?: string;
   email?: string;
@@ -147,9 +157,45 @@ describe('readGmail', () => {
     });
   });
 
+  it('reaches a marker past the first 8,000 raw characters of table markup', () => {
+    const cell =
+      '<table>\n  <tr>\n    <td>\n      w\n    </td>\n  </tr>\n</table>\n';
+    const body =
+      cell.repeat(1900) + '<table><tr><td>MARKERWORD</td></tr></table>';
+    const doc = parse(message({ ...FIRST, body }));
+    const text = readGmail(doc, '').text ?? '';
+    expect(body.indexOf('MARKERWORD')).toBeGreaterThan(8000);
+    expect(text).toContain('MARKERWORD');
+  });
+
+  it('reads the subject for a selection with no open message', () => {
+    const doc = parse(SUBJECT + '<table><tr><td>Inbox row</td></tr></table>');
+    const r = readGmail(doc, 'picked text');
+    expect(r.subject).toBe('Your application to Acme');
+    expect(r.source).toBe('selection');
+  });
+
+  it('leaves no whitespace at the cut', () => {
+    const long = 'x'.repeat(3999) + ' yyyy';
+    const doc = parse(message({ ...FIRST, body: long }));
+    expect(readGmail(doc, '').text).toBe('x'.repeat(3999));
+    expect(readGmail(doc, long).text).toBe('x'.repeat(3999));
+  });
+
+  it('spy on the fixture window sees a real dispatch (control)', () => {
+    const doc = parse(SUBJECT);
+    const win = doc.defaultView as unknown as {
+      Event: new (type: string) => Event;
+    };
+    const spy = spyOnDispatch(doc);
+    doc.body.dispatchEvent(new win.Event('x'));
+    // happy-dom re-enters dispatchEvent up the parent chain, so more than one call.
+    expect(spy).toHaveBeenCalled();
+  });
+
   it('changes nothing and dispatches nothing', () => {
     const doc = parse(SUBJECT + message(FIRST) + message(FIRST));
-    const spy = vi.spyOn(EventTarget.prototype, 'dispatchEvent');
+    const spy = spyOnDispatch(doc);
     const before = doc.documentElement.outerHTML;
     readGmail(doc, '');
     readGmail(doc, 'picked');
