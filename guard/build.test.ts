@@ -7,6 +7,7 @@ import {
   cssProblems,
   FILL_TOKENS,
   fontFamiliesIn,
+  MAIL_TOKENS,
   parseCsp,
   scanDirectory,
   scanDirectoryWithUsage,
@@ -17,6 +18,7 @@ import {
 const OUT = resolve(import.meta.dirname, '..', '.output', 'firefox-mv3');
 const MANIFEST = join(OUT, 'manifest.json');
 const FILL = join(OUT, 'fill.js');
+const MAIL = join(OUT, 'mail.js');
 
 if (!existsSync(MANIFEST)) {
   throw new Error(
@@ -150,6 +152,21 @@ describe('built extension', () => {
     );
     expect(hits).toEqual([]);
   });
+  it('ships the mail script only as a file', () => {
+    expect(existsSync(MAIL)).toBe(true);
+    expect(manifest.content_scripts).toBeUndefined();
+    expect(manifest.web_accessible_resources).toBeUndefined();
+  });
+  it('the mail script has no send, click or key words', () => {
+    const entries = allowlist as AllowEntry[];
+    const { hits } = scanTextWithUsage(
+      MAIL,
+      readFileSync(MAIL, 'utf8'),
+      entries,
+      MAIL_TOKENS,
+    );
+    expect(hits).toEqual([]);
+  });
   it('has no stale allowlist entries', () => {
     const entries = allowlist as AllowEntry[];
     const network = scanDirectoryWithUsage(OUT, entries);
@@ -159,9 +176,17 @@ describe('built extension', () => {
       entries,
       FILL_TOKENS,
     );
+    const mail = scanTextWithUsage(
+      MAIL,
+      readFileSync(MAIL, 'utf8'),
+      entries,
+      MAIL_TOKENS,
+    );
     entries.forEach((entry, i) => {
       expect(
-        network.usedEntries.has(i) || fill.usedEntries.has(i),
+        network.usedEntries.has(i) ||
+          fill.usedEntries.has(i) ||
+          mail.usedEntries.has(i),
         `unused allowlist entry: ${entry.near}`,
       ).toBe(true);
     });
