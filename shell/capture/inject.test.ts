@@ -199,6 +199,19 @@ describe('toCaptureResult', () => {
     });
   });
 
+  it('keeps the greenhouse source', () => {
+    expect(
+      toCaptureResult(
+        { source: 'greenhouse', url: 'https://example.com/a', title: 'Dev' },
+        'https://example.com/a',
+      ),
+    ).toEqual({
+      source: 'greenhouse',
+      url: 'https://example.com/a',
+      title: 'Dev',
+    });
+  });
+
   it('rejects non-plain objects', () => {
     expect(toCaptureResult(null, 'https://example.com')).toBeUndefined();
     expect(toCaptureResult(new Date(), 'https://example.com')).toBeUndefined();

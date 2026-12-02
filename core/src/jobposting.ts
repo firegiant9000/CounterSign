@@ -1,7 +1,7 @@
 export const MAX_POSTING_TEXT = 100_000;
 
 export interface CaptureResult {
-  source: 'jsonld' | 'selection' | 'none';
+  source: 'jsonld' | 'greenhouse' | 'selection' | 'none';
   url: string;
   relCanonical?: string;
   title?: string;
