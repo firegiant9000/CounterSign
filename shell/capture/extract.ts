@@ -1,5 +1,6 @@
 import type { CaptureResult } from '../../core/src/jobposting';
 import { MAX_POSTING_TEXT, postingFromJsonLd } from '../../core/src/jobposting';
+import { readGreenhouse } from './greenhouse';
 
 /** Description HTML to plain text, parsed in a fresh document (never the live page). */
 function htmlToText(html: string): string | undefined {
@@ -59,6 +60,23 @@ function extract(doc: Document, selection: string, url: string): CaptureResult {
       const text = htmlToText(posting.descriptionHtml);
       if (text !== undefined) result.text = cap(text);
     }
+    return result;
+  }
+
+  const greenhouse = readGreenhouse(doc);
+  if (greenhouse) {
+    result.source = 'greenhouse';
+    result.title = greenhouse.title;
+    if (greenhouse.companyName !== undefined) {
+      result.companyName = greenhouse.companyName;
+    }
+    if (greenhouse.location !== undefined) {
+      result.location = greenhouse.location;
+    }
+    const parts = [greenhouse.descriptionHtml, greenhouse.payHtml]
+      .map((html) => (html === undefined ? undefined : htmlToText(html)))
+      .filter((part): part is string => part !== undefined);
+    if (parts.length > 0) result.text = cap(parts.join(' '));
     return result;
   }
 
