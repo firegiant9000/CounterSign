@@ -35,6 +35,7 @@ import { AnyoneHere } from './AnyoneHere';
 import { currentStatus, statusLabel } from '../../core/src/status';
 import { FillSection } from './FillSection';
 import { ToldPanel } from './ToldPanel';
+import { captureHeading, jobSourceOf } from './capture-view';
 import {
   FormLink,
   applicationLabel,
@@ -497,11 +498,7 @@ export function Popup(): VNode {
   }): Promise<boolean> =>
     runLink((d) => {
       const input: JobInput = {
-        source: captured
-          ? captured.source === 'jsonld'
-            ? 'jsonld'
-            : 'selection'
-          : 'paste',
+        source: captured ? jobSourceOf(captured.source) : 'paste',
         url: isHttp(outcomeUrl) ? outcomeUrl.trim() : undefined,
         relCanonical: captured?.relCanonical,
         title: names.title,
@@ -523,7 +520,7 @@ export function Popup(): VNode {
   let body: VNode;
   if (captured) {
     const input: JobInput = {
-      source: captured.source === 'jsonld' ? 'jsonld' : 'selection',
+      source: jobSourceOf(captured.source),
       url: captured.url,
       relCanonical: captured.relCanonical,
       title: captured.title,
@@ -533,7 +530,7 @@ export function Popup(): VNode {
     };
     body = (
       <section class="popup-capture">
-        <TypedLine>Found on page</TypedLine>
+        <TypedLine>{captureHeading(captured.source)}</TypedLine>
         <h2>{captured.title || 'Untitled posting'}</h2>
         {captured.companyName ? (
           <p>
