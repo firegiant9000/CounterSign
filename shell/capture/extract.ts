@@ -1,5 +1,6 @@
 import type { CaptureResult } from '../../core/src/jobposting';
 import { MAX_POSTING_TEXT, postingFromJsonLd } from '../../core/src/jobposting';
+import { readGreenhouse } from './greenhouse';
 
 /** Description HTML to plain text, parsed in a fresh document (never the live page). */
 function htmlToText(html: string): string | undefined {
@@ -63,6 +64,35 @@ function extract(doc: Document, selection: string, url: string): CaptureResult {
   }
 
   const trimmed = typeof selection === 'string' ? selection.trim() : '';
+
+  const greenhouse = readGreenhouse(doc);
+  if (greenhouse) {
+    result.source = 'greenhouse';
+    result.title = greenhouse.title;
+    if (greenhouse.companyName !== undefined) {
+      result.companyName = greenhouse.companyName;
+    }
+    if (greenhouse.location !== undefined) {
+      result.location = greenhouse.location;
+    }
+    const [description, pay] = [
+      greenhouse.descriptionHtml,
+      greenhouse.payHtml,
+    ].map((html) => (html === undefined ? undefined : htmlToText(html)));
+    if (description !== undefined && pay !== undefined) {
+      // Shorten the description so the pay range always survives the cap.
+      const room = MAX_POSTING_TEXT - pay.length - 1;
+      result.text =
+        room > 0 ? `${description.slice(0, room)} ${pay}` : cap(pay);
+    } else if (description !== undefined || pay !== undefined) {
+      result.text = cap((description ?? pay) as string);
+    } else if (trimmed !== '') {
+      // The reader found no text, so the owner's selection supplies it.
+      result.text = cap(trimmed);
+    }
+    return result;
+  }
+
   if (trimmed !== '') {
     result.source = 'selection';
     result.text = cap(trimmed);

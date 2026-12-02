@@ -22,6 +22,21 @@ export const FILL_TOKENS: readonly string[] = [
   'SubmitEvent',
 ];
 
+/** Words the built mail script must not contain (it only reads the page). */
+export const MAIL_TOKENS: readonly string[] = [
+  'submit',
+  'requestSubmit',
+  'click',
+  'focus',
+  'dispatchEvent',
+  'execCommand',
+  'KeyboardEvent',
+  'MouseEvent',
+  'PointerEvent',
+  'SubmitEvent',
+  'InputEvent',
+];
+
 export interface AllowEntry {
   token: string;
   near: string;
@@ -54,7 +69,8 @@ export function validateAllowlist(allow: readonly AllowEntry[]): string[] {
     const label = `allowlist[${i}]`;
     if (
       !NETWORK_TOKENS.includes(entry.token) &&
-      !FILL_TOKENS.includes(entry.token)
+      !FILL_TOKENS.includes(entry.token) &&
+      !MAIL_TOKENS.includes(entry.token)
     ) {
       problems.push(`${label}: unknown token "${entry.token}"`);
       return;

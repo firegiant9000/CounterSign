@@ -67,7 +67,7 @@ const navigationSyntax = [
 ].map((selector) => ({ selector, message: NAVIGATION_MESSAGE }));
 // Reading tabs and injecting scripts are confined to three shell files.
 const TABS_MESSAGE =
-  'Use tabs only in open-dashboard.ts, capture/inject.ts or fill/inject.ts.';
+  'Use tabs only in open-dashboard.ts, capture/inject.ts, fill/inject.ts or mail/inject.ts.';
 const tabsSyntax = [
   "MemberExpression[property.name='tabs']",
   "MemberExpression[property.value='tabs']",
@@ -87,7 +87,7 @@ const notificationsSyntax = [
   "ObjectPattern > Property[key.name='permissions']",
 ].map((selector) => ({ selector, message: NOTIFICATIONS_MESSAGE }));
 const SCRIPTING_MESSAGE =
-  'Inject only through shell/capture/inject.ts or shell/fill/inject.ts.';
+  'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.';
 const scriptingSyntax = [
   "MemberExpression[property.name='scripting']",
   "MemberExpression[property.value='scripting']",
@@ -111,6 +111,16 @@ const applyImportSyntax = [
     selector:
       'ImportExpression[source.value=/(^|\\/)fill\\/controller(\\.[jt]s)?$|^(\\.\\.?\\/)+controller(\\.[jt]s)?$/]',
     message: 'Only shell/ui/Popup.tsx may import the fill controller.',
+  },
+  {
+    selector:
+      'ImportExpression[source.value=/(^|\\/)mail\\/inject(\\.[jt]s)?$/]',
+    message: 'Only shell/mail/controller.ts may import shell/mail/inject.ts.',
+  },
+  {
+    selector:
+      'ImportExpression[source.value=/(^|\\/)mail\\/controller(\\.[jt]s)?$/]',
+    message: 'Only shell/ui/Popup.tsx may import the mail controller.',
   },
   // A template literal or variable has no source.value to match, so refuse it.
   {
@@ -139,29 +149,36 @@ const memberSelectors = (names) => [
 /** @param {string[]} selectors */
 const asFillSyntax = (selectors) =>
   selectors.map((selector) => ({ selector, message: FILL_PAGE_MESSAGE }));
-const fillCallSyntax = asFillSyntax(
-  callSelectors(['createEvent', 'execCommand']),
-);
+// The mail page script (shell/mail/page/** and entrypoints/mail.ts) reads the
+// open message and changes nothing. It reuses the selector arrays below under
+// its own message.
+const MAIL_PAGE_MESSAGE = 'The mail page script only reads the open message.';
+/** @param {string[]} selectors */
+const asMailSyntax = (selectors) =>
+  selectors.map((selector) => ({ selector, message: MAIL_PAGE_MESSAGE }));
+const callSelectorList = callSelectors(['createEvent', 'execCommand']);
+const fillCallSyntax = asFillSyntax(callSelectorList);
 // Plain member access is banned, not just calls, so el.focus.call(el),
 // Reflect.apply(el.focus, ...) and const f = el.scrollIntoView are caught too.
-const fillActionSyntax = asFillSyntax(
-  memberSelectors([
-    'submit',
-    'requestSubmit',
-    'click',
-    'focus',
-    'blur',
-    'scrollIntoView',
-  ]),
-);
-const fillDispatchSyntax = asFillSyntax(memberSelectors(['dispatchEvent']));
+const actionSelectorList = memberSelectors([
+  'submit',
+  'requestSubmit',
+  'click',
+  'focus',
+  'blur',
+  'scrollIntoView',
+]);
+const fillActionSyntax = asFillSyntax(actionSelectorList);
+const dispatchSelectorList = memberSelectors(['dispatchEvent']);
+const fillDispatchSyntax = asFillSyntax(dispatchSelectorList);
 /** @param {string} pattern */
 const eventCtorSelectors = (pattern) => [
   `NewExpression[callee.name=${pattern}]`,
   `NewExpression[callee.property.name=${pattern}]`,
   `NewExpression[callee.property.value=${pattern}]`,
 ];
-const fillEventCtorSyntax = asFillSyntax(eventCtorSelectors('/Event$/'));
+const eventCtorSelectorList = eventCtorSelectors('/Event$/');
+const fillEventCtorSyntax = asFillSyntax(eventCtorSelectorList);
 // events.ts: every name longer than Event stays banned, and a plain Event is
 // banned unless its first argument is the literal 'input' or 'change'.
 const notInputOrChange =
@@ -172,43 +189,43 @@ const fillPlainEventCtorSyntax = asFillSyntax([
   `NewExpression[callee.property.name='Event']${notInputOrChange}`,
   `NewExpression[callee.property.value='Event']${notInputOrChange}`,
 ]);
-const fillDomSyntax = asFillSyntax(
-  memberSelectors([
-    'createElement',
-    'setAttribute',
-    'removeAttribute',
-    'toggleAttribute',
-    'dataset',
-    'innerHTML',
-    'outerHTML',
-    'insertAdjacentHTML',
-    'append',
-    'appendChild',
-    'setAttributeNS',
-    'removeAttributeNS',
-    'setAttributeNode',
-    'removeAttributeNode',
-    'insertAdjacentElement',
-    'insertBefore',
-    'removeChild',
-    'replaceChild',
-    'replaceChildren',
-    'replaceWith',
-    'prepend',
-    'before',
-    'after',
-    'remove',
-    'reset',
-    'addEventListener',
-    'removeEventListener',
-    'attachShadow',
-    'insertAdjacentText',
-    'setHTMLUnsafe',
-    'write',
-    'writeln',
-    'normalize',
-  ]),
-);
+const DOM_NAMES = [
+  'createElement',
+  'setAttribute',
+  'removeAttribute',
+  'toggleAttribute',
+  'dataset',
+  'innerHTML',
+  'outerHTML',
+  'insertAdjacentHTML',
+  'append',
+  'appendChild',
+  'setAttributeNS',
+  'removeAttributeNS',
+  'setAttributeNode',
+  'removeAttributeNode',
+  'insertAdjacentElement',
+  'insertBefore',
+  'removeChild',
+  'replaceChild',
+  'replaceChildren',
+  'replaceWith',
+  'prepend',
+  'before',
+  'after',
+  'remove',
+  'reset',
+  'addEventListener',
+  'removeEventListener',
+  'attachShadow',
+  'insertAdjacentText',
+  'setHTMLUnsafe',
+  'write',
+  'writeln',
+  'normalize',
+];
+const domSelectorList = memberSelectors(DOM_NAMES);
+const fillDomSyntax = asFillSyntax(domSelectorList);
 // classList and style are readable, but changing them is not.
 /**
  * @param {string} object
@@ -239,7 +256,7 @@ const ASSIGNED = [
 ];
 // `.add` and `.toggle` are banned on classList only: scan.ts and label.ts call
 // Set.add.
-const fillMutationSyntax = asFillSyntax([
+const mutationSelectorList = [
   "CallExpression[callee.object.name='Object'][callee.property.name='assign']",
   "CallExpression[callee.object.name='Object'][callee.property.value='assign']",
   ...objectCallSelectors('classList', ['add', 'remove', 'toggle', 'replace']),
@@ -248,7 +265,8 @@ const fillMutationSyntax = asFillSyntax([
   `AssignmentExpression[left.type='MemberExpression'][left.property.value=${callNames(ASSIGNED)}]`,
   'AssignmentExpression[left.object.property.name=/^(style|classList)$/]',
   'AssignmentExpression[left.object.property.value=/^(style|classList)$/]',
-]);
+];
+const fillMutationSyntax = asFillSyntax(mutationSelectorList);
 // Only the injector and the page script's entry point may name the fill script
 // or its hook, so no other file can inject or call it.
 const FILL_NAME_MESSAGE =
@@ -293,15 +311,116 @@ const siblingControllerImport = {
   ...controllerImport,
   regex: '^(\\.\\.?/)+controller(\\.[jt]s)?$',
 };
+// The mail script is injected by shell/mail/inject.ts alone, so no other file
+// may name it. The literal ends in mail.js, so email.js does not match.
+const MAIL_NAME_MESSAGE = 'Only shell/mail/inject.ts may name the mail script.';
+const MAIL_NAME = '/(^|\\/)mail\\.js$/';
+const mailNameSyntax = [
+  `Literal[value=${MAIL_NAME}]`,
+  `TemplateElement[value.cooked=${MAIL_NAME}]`,
+].map((selector) => ({ selector, message: MAIL_NAME_MESSAGE }));
+// readMail() reads the open message, so only the Check button in
+// MailSection.tsx may reach it. Same forms as fillCallerSyntax.
+const MAIL_CALL_MESSAGE =
+  'Only the Check button in shell/ui/MailSection.tsx may read readMail() from the controller.';
+const mailCallerSyntax = [
+  "MemberExpression[property.name='readMail']",
+  "MemberExpression[property.value='readMail']",
+  "ObjectPattern > Property[key.name='readMail']",
+  "ObjectPattern > Property[key.value='readMail']",
+  "MemberExpression[property.type='TemplateLiteral'][property.quasis.0.value.cooked='readMail']",
+  "ObjectPattern > Property[key.type='TemplateLiteral'][key.quasis.0.value.cooked='readMail']",
+].map((selector) => ({ selector, message: MAIL_CALL_MESSAGE }));
+// The mail injector is the mail controller's alone, and the controller is
+// Popup.tsx's alone. Type imports stay free.
+const mailInjectImport = {
+  regex: '(^|/)mail/inject(\\.[jt]s)?$',
+  allowTypeImports: true,
+  message: 'Only shell/mail/controller.ts may import shell/mail/inject.ts.',
+};
+const mailSiblingInjectImport = {
+  ...mailInjectImport,
+  regex: '^(\\.\\.?/)+inject(\\.[jt]s)?$',
+};
+const mailControllerImport = {
+  regex: '(^|/)mail/controller(\\.[jt]s)?$',
+  allowTypeImports: true,
+  message: 'Only shell/ui/Popup.tsx may import the mail controller.',
+};
+const mailSiblingControllerImport = {
+  ...mailControllerImport,
+  regex: '^(\\.\\.?/)+controller(\\.[jt]s)?$',
+};
 /** @param {object[]} patterns */
 const restrictImports = (...patterns) => ['error', { patterns }];
-const fillLeakSyntax = asFillSyntax([
+const leakSelectorList = [
   `Identifier[name=${callNames(['console', 'localStorage', 'sessionStorage', 'postMessage'])}]`,
   // The Identifier selector already catches these by name, so a computed
   // string is the only member form left to add.
   `MemberExpression[property.value=${callNames(['console', 'localStorage', 'sessionStorage', 'postMessage'])}]`,
   ...memberSelectors(['cookie']),
-]);
+];
+const fillLeakSyntax = asFillSyntax(leakSelectorList);
+// Mail-only bans: no member assignment of any kind, no delete, no change to
+// the selection, and no dispatch or event constructor (no exception).
+const readOnlySelectorList = [
+  "AssignmentExpression[left.type='MemberExpression']",
+  "UpdateExpression[argument.type='MemberExpression']",
+  "UnaryExpression[operator='delete']",
+  // A member in a destructuring pattern or a loop head is a write target too.
+  'ArrayPattern > MemberExpression',
+  'ObjectPattern > Property > MemberExpression.value',
+  'RestElement > MemberExpression.argument',
+  'AssignmentPattern > MemberExpression.left',
+  'ForOfStatement > MemberExpression.left',
+  'ForInStatement > MemberExpression.left',
+  ...memberSelectors([
+    'removeAllRanges',
+    'addRange',
+    'removeRange',
+    'collapse',
+    'collapseToStart',
+    'collapseToEnd',
+    'extend',
+    'selectAllChildren',
+    'setBaseAndExtent',
+    'setPosition',
+    'empty',
+    'deleteFromDocument',
+    'modify',
+  ]),
+];
+const mailOnlySyntax = asMailSyntax(readOnlySelectorList);
+const mailSyntax = [
+  ...asMailSyntax(callSelectorList),
+  ...asMailSyntax(actionSelectorList),
+  ...asMailSyntax(dispatchSelectorList),
+  ...asMailSyntax(eventCtorSelectorList),
+  ...asMailSyntax(domSelectorList),
+  ...asMailSyntax(mutationSelectorList),
+  ...asMailSyntax(leakSelectorList),
+  ...mailOnlySyntax,
+];
+// The Greenhouse reader (shell/capture/greenhouse.ts) reads the job page and
+// changes nothing. It may read innerHTML; writing it is still caught by the
+// member-assignment selector in readOnlySelectorList.
+const GREENHOUSE_MESSAGE = 'The Greenhouse reader only reads the page.';
+/** @param {string[]} selectors */
+const asGreenhouseSyntax = (selectors) =>
+  selectors.map((selector) => ({ selector, message: GREENHOUSE_MESSAGE }));
+const greenhouseDomSelectorList = memberSelectors(
+  DOM_NAMES.filter((name) => name !== 'innerHTML'),
+);
+const greenhouseSyntax = [
+  ...asGreenhouseSyntax(callSelectorList),
+  ...asGreenhouseSyntax(actionSelectorList),
+  ...asGreenhouseSyntax(dispatchSelectorList),
+  ...asGreenhouseSyntax(eventCtorSelectorList),
+  ...asGreenhouseSyntax(greenhouseDomSelectorList),
+  ...asGreenhouseSyntax(mutationSelectorList),
+  ...asGreenhouseSyntax(leakSelectorList),
+  ...asGreenhouseSyntax(readOnlySelectorList),
+];
 
 export default defineConfig(
   {
@@ -340,6 +459,8 @@ export default defineConfig(
       '@typescript-eslint/no-restricted-imports': restrictImports(
         controllerImport,
         injectImport,
+        mailControllerImport,
+        mailInjectImport,
       ),
       'no-restricted-syntax': [
         'error',
@@ -349,9 +470,11 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
     },
   },
@@ -368,9 +491,11 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
         ...styleSyntax,
       ],
     },
@@ -388,9 +513,11 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
     },
   },
@@ -406,8 +533,10 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
     },
   },
@@ -422,13 +551,15 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
     },
   },
-  // The two injectors may use both tabs and scripting. Only the fill injector
+  // The injectors may use both tabs and scripting. Only the fill injector
   // may name the fill script and its hook.
   {
     files: ['shell/capture/inject.ts'],
@@ -441,7 +572,9 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
     },
   },
@@ -456,6 +589,26 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
+        ...mailNameSyntax,
+      ],
+    },
+  },
+  // The mail injector may use tabs and scripting and name the mail script, but
+  // not the fill script, the fill call or readMail().
+  {
+    files: ['shell/mail/inject.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...mailCallerSyntax,
+        ...fillNameSyntax,
       ],
     },
   },
@@ -468,6 +621,24 @@ export default defineConfig(
         injectImport,
         siblingInjectImport,
         siblingControllerImport,
+        mailControllerImport,
+        mailInjectImport,
+      ),
+    },
+  },
+  // Inside shell/mail/, a sibling './inject' is the mail injector and
+  // './controller' the mail controller. The mail sibling patterns come first so
+  // their messages win over the fill './controller' pattern.
+  {
+    files: ['shell/mail/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': restrictImports(
+        mailSiblingControllerImport,
+        mailSiblingInjectImport,
+        mailControllerImport,
+        mailInjectImport,
+        controllerImport,
+        injectImport,
       ),
     },
   },
@@ -479,6 +650,19 @@ export default defineConfig(
       '@typescript-eslint/no-restricted-imports': restrictImports(
         controllerImport,
         siblingControllerImport,
+        mailControllerImport,
+        mailInjectImport,
+      ),
+    },
+  },
+  {
+    files: ['shell/mail/controller.ts', 'shell/mail/inject.test.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': restrictImports(
+        mailSiblingControllerImport,
+        mailControllerImport,
+        controllerImport,
+        injectImport,
       ),
     },
   },
@@ -486,7 +670,10 @@ export default defineConfig(
   {
     files: ['shell/ui/Popup.tsx'],
     rules: {
-      '@typescript-eslint/no-restricted-imports': restrictImports(injectImport),
+      '@typescript-eslint/no-restricted-imports': restrictImports(
+        injectImport,
+        mailInjectImport,
+      ),
     },
   },
   {
@@ -495,6 +682,18 @@ export default defineConfig(
       '@typescript-eslint/no-restricted-imports': restrictImports(
         injectImport,
         siblingInjectImport,
+        mailControllerImport,
+        mailInjectImport,
+      ),
+    },
+  },
+  {
+    files: ['shell/mail/controller.test.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': restrictImports(
+        mailSiblingInjectImport,
+        mailInjectImport,
+        injectImport,
       ),
     },
   },
@@ -510,9 +709,11 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
         ...fillCallSyntax,
         ...fillActionSyntax,
         ...fillDispatchSyntax,
@@ -535,8 +736,10 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
+        ...mailNameSyntax,
         ...fillCallSyntax,
         ...fillActionSyntax,
         ...fillDispatchSyntax,
@@ -559,15 +762,61 @@ export default defineConfig(
         ...navigationSyntax,
         ...applyImportSyntax,
         ...fillCallerSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillCallSyntax,
         ...fillActionSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
         ...fillPlainEventCtorSyntax,
         ...fillDomSyntax,
         ...fillMutationSyntax,
         ...fillLeakSyntax,
+      ],
+    },
+  },
+  // The mail page script only reads the open message. No exception applies,
+  // so this block restates the shared lists and adds the mail lists.
+  {
+    files: ['shell/mail/page/**', 'entrypoints/mail.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...mailCallerSyntax,
+        ...tabsSyntax,
+        ...scriptingSyntax,
+        ...fillNameSyntax,
+        ...mailNameSyntax,
+        ...mailSyntax,
+      ],
+    },
+  },
+  // The Greenhouse reader only reads the job page. Same shared lists as the
+  // mail block, then the Greenhouse lists.
+  {
+    files: ['shell/capture/greenhouse.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...mailCallerSyntax,
+        ...tabsSyntax,
+        ...scriptingSyntax,
+        ...fillNameSyntax,
+        ...mailNameSyntax,
+        ...greenhouseSyntax,
       ],
     },
   },
@@ -583,6 +832,7 @@ export default defineConfig(
         ...applyImportSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
+        ...mailCallerSyntax,
       ],
     },
   },
@@ -599,6 +849,8 @@ export default defineConfig(
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
+        ...mailCallerSyntax,
       ],
     },
   },
@@ -614,9 +866,11 @@ export default defineConfig(
         ...downloadSyntax,
         ...navigationSyntax,
         ...applyImportSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
     },
   },
@@ -630,9 +884,51 @@ export default defineConfig(
         ...downloadSyntax,
         ...navigationSyntax,
         ...applyImportSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
+        ...styleSyntax,
+      ],
+    },
+  },
+  // readMail() is read only by MailSection.tsx. The mail controller defines it
+  // and its test calls it. These blocks keep every other selector, fill ones
+  // included, for those files.
+  {
+    files: ['shell/mail/controller.ts', 'shell/mail/controller.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...tabsSyntax,
+        ...scriptingSyntax,
+        ...fillNameSyntax,
+        ...mailNameSyntax,
+      ],
+    },
+  },
+  {
+    files: ['shell/ui/MailSection.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...tabsSyntax,
+        ...scriptingSyntax,
+        ...fillNameSyntax,
+        ...mailNameSyntax,
         ...styleSyntax,
       ],
     },
@@ -649,9 +945,11 @@ export default defineConfig(
         ...downloadSyntax,
         ...navigationSyntax,
         ...applyImportSyntax,
+        ...mailCallerSyntax,
         ...tabsSyntax,
         ...scriptingSyntax,
         ...fillNameSyntax,
+        ...mailNameSyntax,
       ],
       'no-restricted-imports': [
         'error',

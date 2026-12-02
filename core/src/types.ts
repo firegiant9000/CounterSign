@@ -73,7 +73,7 @@ export interface CanonicalAnswer extends BaseRecord {
   history?: AnswerRevision[];
 }
 
-export type CaptureSource = 'jsonld' | 'selection' | 'paste';
+export type CaptureSource = 'jsonld' | 'greenhouse' | 'selection' | 'paste';
 export interface Job extends BaseRecord {
   title?: string;
   companyName?: string;

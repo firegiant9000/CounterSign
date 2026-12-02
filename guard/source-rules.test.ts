@@ -313,11 +313,11 @@ describe('download guard', { timeout: 60_000 }, () => {
 describe('navigation and injection guard', { timeout: 60_000 }, () => {
   const navMessage = 'Countersign never navigates away or opens windows.';
   const tabsMessage =
-    'Use tabs only in open-dashboard.ts, capture/inject.ts or fill/inject.ts.';
+    'Use tabs only in open-dashboard.ts, capture/inject.ts, fill/inject.ts or mail/inject.ts.';
   const notifyMessage =
     'Use notifications and permissions only in shell/notify.ts.';
   const scriptingMessage =
-    'Inject only through shell/capture/inject.ts or shell/fill/inject.ts.';
+    'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.';
   const dashboard = 'shell/open-dashboard.ts';
   const inject = 'shell/capture/inject.ts';
   const fillInject = 'shell/fill/inject.ts';
@@ -766,6 +766,270 @@ describe('navigation and injection guard', { timeout: 60_000 }, () => {
   });
 });
 
+describe('mail confinement guard', { timeout: 60_000 }, () => {
+  const tabsMessage =
+    'Use tabs only in open-dashboard.ts, capture/inject.ts, fill/inject.ts or mail/inject.ts.';
+  const scriptingMessage =
+    'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.';
+  const nameMessage = 'Only shell/mail/inject.ts may name the mail script.';
+  const injectImportMessage =
+    'Only shell/mail/controller.ts may import shell/mail/inject.ts.';
+  const controllerImportMessage =
+    'Only shell/ui/Popup.tsx may import the mail controller.';
+  const readMessage =
+    'Only the Check button in shell/ui/MailSection.tsx may read readMail() from the controller.';
+  const mailInject = 'shell/mail/inject.ts';
+  const elsewhere = [
+    'shell/ui/Popup.tsx',
+    'shell/ui/ToldPanel.tsx',
+    'core/src/x.ts',
+    'entrypoints/background.ts',
+  ];
+  // Probe paths do not exist on disk, so switch type information off.
+  const syntaxLint = new ESLint({
+    cwd: resolve(import.meta.dirname, '..'),
+    overrideConfig: tseslint.configs.disableTypeChecked,
+  });
+  async function syntaxMessages(code: string, filePath: string) {
+    const [result] = await syntaxLint.lintText(code, { filePath });
+    const found = result?.messages ?? [];
+    expect(found.filter((m) => m.fatal)).toEqual([]);
+    return found;
+  }
+
+  it.each([
+    ['browser.tabs.query({});', tabsMessage],
+    ['browser.scripting.executeScript({});', scriptingMessage],
+  ])('allows %s in the mail injector', async (code, message) => {
+    const found = await syntaxMessages(code, mailInject);
+    expect(found.some((m) => m.message === message)).toBe(false);
+  });
+  it('keeps the other bans in the mail injector', async () => {
+    for (const code of [
+      "navigator.sendBeacon('https://example.com');",
+      'location.reload();',
+      'const f = ctrl.fill;',
+      "const f = '/fill.js';",
+      'const f = ctrl.readMail;',
+      "browser.downloads.download({ url: 'blob:x' });",
+    ]) {
+      const found = await syntaxMessages(code, mailInject);
+      expect(found.length).toBeGreaterThan(0);
+    }
+  });
+
+  describe.each(elsewhere)('in %s', (file) => {
+    it.each([
+      "const f = 'mail.js';",
+      "const f = '/mail.js';",
+      "const f = 'content-scripts/mail.js';",
+      'const f = `/mail.js`;',
+      'const f = `${base}/mail.js`;',
+    ])('rejects the mail script name: %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(found.some((m) => m.message === nameMessage)).toBe(true);
+    });
+    it.each([
+      "import { injectMail } from '../mail/inject';",
+      "import { injectMail } from '../../shell/mail/inject.js';",
+      "import * as inject from '../mail/inject';",
+      "export { injectMail } from '../mail/inject';",
+    ])('rejects the injector import: %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(found.some((m) => m.message.includes(injectImportMessage))).toBe(
+        true,
+      );
+    });
+    it('rejects a dynamic import of the injector', async () => {
+      const found = await syntaxMessages(
+        "const m = await import('../mail/inject');",
+        file,
+      );
+      expect(found.some((m) => m.message.includes(injectImportMessage))).toBe(
+        true,
+      );
+    });
+    it.each([
+      'const r = ctrl.readMail();',
+      'const r = ctrl.readMail;',
+      "const r = ctrl['readMail']();",
+      'const r = ctrl[`readMail`]();',
+      'const { readMail } = ctrl;',
+      'const { [`readMail`]: go } = ctrl;',
+      'void ctrl.readMail?.();',
+    ])('rejects reading readMail: %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(found.some((m) => m.message === readMessage)).toBe(true);
+    });
+    it('allows type imports of the injector and controller', async () => {
+      const found = await syntaxMessages(
+        "import type { MailApi } from '../mail/inject'; import type { MailController } from '../mail/controller';",
+        file,
+      );
+      expect(
+        found.filter((m) => m.ruleId?.endsWith('no-restricted-imports')),
+      ).toEqual([]);
+    });
+  });
+  describe.each(elsewhere.filter((file) => file !== 'shell/ui/Popup.tsx'))(
+    'in %s',
+    (file) => {
+      it.each([
+        "import { createMailController } from '../mail/controller';",
+        "import { createMailController } from '../../shell/mail/controller.js';",
+        "export * from '../mail/controller';",
+      ])('rejects the controller import: %s', async (code) => {
+        const found = await syntaxMessages(code, file);
+        expect(
+          found.some((m) => m.message.includes(controllerImportMessage)),
+        ).toBe(true);
+      });
+      it('rejects a dynamic import of the controller', async () => {
+        const found = await syntaxMessages(
+          "const m = await import('../mail/controller');",
+          file,
+        );
+        expect(
+          found.some((m) => m.message.includes(controllerImportMessage)),
+        ).toBe(true);
+      });
+    },
+  );
+
+  it('rejects the mail script name in entrypoints/mail.ts and fill files', async () => {
+    for (const file of [
+      'entrypoints/mail.ts',
+      'shell/mail/page/read.ts',
+      'shell/fill/inject.ts',
+      'entrypoints/fill.ts',
+      'shell/capture/inject.ts',
+      'guard/scan.ts',
+    ]) {
+      const found = await syntaxMessages("const f = '/mail.js';", file);
+      expect(found.some((m) => m.message === nameMessage)).toBe(true);
+    }
+  });
+  it.each([mailInject, 'guard/source-rules.test.ts', 'guard/x.test.ts'])(
+    'allows the mail script name in %s',
+    async (file) => {
+      const found = await syntaxMessages("const f = '/mail.js';", file);
+      expect(found.some((m) => m.message === nameMessage)).toBe(false);
+    },
+  );
+  it('does not flag other names ending in mail.js', async () => {
+    const found = await syntaxMessages(
+      "const f = 'email.js'; const g = 'mail.json';",
+      'shell/ui/x.tsx',
+    );
+    expect(found.some((m) => m.message === nameMessage)).toBe(false);
+  });
+
+  it.each([
+    ['shell/mail/controller.ts', "import { x } from './inject';"],
+    ['shell/mail/inject.test.ts', "import { x } from './inject';"],
+    ['shell/mail/controller.ts', "import { x } from '../mail/inject';"],
+  ])('allows the injector import in %s: %s', async (file, code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message.includes(injectImportMessage))).toBe(
+      false,
+    );
+  });
+  it.each([
+    ['shell/mail/other.ts', "import { x } from './inject';"],
+    ['shell/mail/other.ts', "import { x } from './inject.js';"],
+    ['shell/mail/controller.test.ts', "import { x } from './inject';"],
+    ['shell/mail/page/read.ts', "import { x } from '../inject';"],
+    ['shell/mail/other.ts', "export { x } from './inject';"],
+    ['shell/ui/MailSection.tsx', "import { x } from '../mail/inject';"],
+    ['shell/ui/Popup.tsx', "import { x } from '../mail/inject';"],
+    ['shell/fill/controller.ts', "import { x } from '../mail/inject';"],
+    ['shell/fill/other.ts', "import { x } from '../mail/inject';"],
+  ])('rejects the injector import in %s: %s', async (file, code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message.includes(injectImportMessage))).toBe(
+      true,
+    );
+  });
+  it.each([
+    [
+      'shell/ui/Popup.tsx',
+      "import { createMailController } from '../mail/controller';",
+    ],
+    [
+      'shell/mail/controller.test.ts',
+      "import { createMailController } from './controller';",
+    ],
+    [
+      'shell/ui/MailSection.tsx',
+      "import type { MailController } from '../mail/controller';",
+    ],
+    [
+      'shell/mail/other.ts',
+      "import type { MailController } from './controller';",
+    ],
+  ])('allows the controller import in %s: %s', async (file, code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message.includes(controllerImportMessage))).toBe(
+      false,
+    );
+  });
+  it.each([
+    ['shell/mail/other.ts', "import { x } from './controller';"],
+    ['shell/mail/inject.ts', "import { x } from './controller';"],
+    ['shell/mail/controller.ts', "import { x } from '../mail/controller';"],
+    ['shell/ui/MailSection.tsx', "import { x } from '../mail/controller';"],
+    ['shell/fill/controller.ts', "import { x } from '../mail/controller';"],
+    ['shell/fill/other.ts', "import { x } from '../mail/controller';"],
+  ])('rejects the controller import in %s: %s', async (file, code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message.includes(controllerImportMessage))).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    'shell/ui/MailSection.tsx',
+    'shell/mail/controller.ts',
+    'shell/mail/controller.test.ts',
+  ])('allows reading readMail in %s', async (file) => {
+    const found = await syntaxMessages(
+      'void props.controller.readMail(); const c = { readMail };',
+      file,
+    );
+    expect(found.some((m) => m.message === readMessage)).toBe(false);
+  });
+  it.each([
+    'shell/mail/page/read.ts',
+    'entrypoints/mail.ts',
+    'shell/fill/controller.ts',
+    'shell/ui/FillSection.tsx',
+    'guard/scan.ts',
+    'core/src/fill/x.ts',
+  ])('rejects reading readMail in %s', async (file) => {
+    const found = await syntaxMessages('void ctrl.readMail();', file);
+    expect(found.some((m) => m.message === readMessage)).toBe(true);
+  });
+  it('keeps the fill call ban where mail may read', async () => {
+    for (const file of [
+      'shell/ui/MailSection.tsx',
+      'shell/mail/controller.ts',
+      'shell/mail/controller.test.ts',
+    ]) {
+      const found = await syntaxMessages('void ctrl.fill();', file);
+      expect(found.length).toBeGreaterThan(0);
+    }
+  });
+  it('keeps the other shared bans in the mail files', async () => {
+    for (const file of [
+      'shell/ui/MailSection.tsx',
+      'shell/mail/controller.ts',
+    ]) {
+      const found = await syntaxMessages('browser.tabs.query({});', file);
+      expect(found.some((m) => m.message === tabsMessage)).toBe(true);
+    }
+  });
+});
+
 describe('fill page guard', { timeout: 60_000 }, () => {
   const fillMessage =
     'The fill page script only reads fields and sets their values.';
@@ -974,11 +1238,11 @@ describe('fill page guard', { timeout: 60_000 }, () => {
         ],
         [
           'browser.tabs.query({});',
-          'Use tabs only in open-dashboard.ts, capture/inject.ts or fill/inject.ts.',
+          'Use tabs only in open-dashboard.ts, capture/inject.ts, fill/inject.ts or mail/inject.ts.',
         ],
         [
           'browser.scripting.executeScript({});',
-          'Inject only through shell/capture/inject.ts or shell/fill/inject.ts.',
+          'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.',
         ],
         [
           "browser.downloads.download({ url: 'blob:x' });",
@@ -993,6 +1257,210 @@ describe('fill page guard', { timeout: 60_000 }, () => {
   it('does not reach other files', async () => {
     const found = await syntaxMessages('el.click();', 'shell/ui/x.tsx');
     expect(found.some((m) => m.message === fillMessage)).toBe(false);
+  });
+});
+
+describe('mail page guard', { timeout: 60_000 }, () => {
+  const mailMessage = 'The mail page script only reads the open message.';
+  const mailFiles = ['shell/mail/page/read.ts', 'entrypoints/mail.ts'];
+  // Probe paths do not exist on disk, so switch type information off.
+  const syntaxLint = new ESLint({
+    cwd: resolve(import.meta.dirname, '..'),
+    overrideConfig: tseslint.configs.disableTypeChecked,
+  });
+  async function syntaxMessages(code: string, filePath: string) {
+    const [result] = await syntaxLint.lintText(code, { filePath });
+    const found = result?.messages ?? [];
+    expect(found.filter((m) => m.fatal)).toEqual([]);
+    return found;
+  }
+
+  const rejected = [
+    // Everything the fill page guard rejects.
+    'form.submit();',
+    'el.click();',
+    'el.focus();',
+    'el.dispatchEvent(e);',
+    "new Event('input');",
+    "new MouseEvent('x');",
+    "document.createElement('a');",
+    "el.setAttribute('a', 'b');",
+    'el.remove();',
+    "el.addEventListener('x', f);",
+    "el.classList.add('x');",
+    'Object.assign(el, {});',
+    'console.log(1);',
+    "localStorage.getItem('a');",
+    "postMessage('a');",
+    'document.cookie;',
+    "document.execCommand('copy');",
+    // Any member assignment.
+    "el.value = 'x';",
+    'el.checked = true;',
+    "el.textContent = '';",
+    "out.text = 'x';",
+    'a[b] = 1;',
+    'el.scrollTop += 1;',
+    'el.count++;',
+    'delete el.x;',
+    // Destructuring and loop targets write too.
+    '[el.x] = arr;',
+    '({ a: el.x } = o);',
+    '({ ...el.x } = o);',
+    '[...el.x] = arr;',
+    '[el.x = 1] = arr;',
+    '({ a: el.x = 1 } = o);',
+    'for (el.x of arr) {}',
+    'for (el.x in o) {}',
+    // Selection changes.
+    'sel.removeAllRanges();',
+    'sel.addRange(r);',
+    'sel.collapse(n);',
+    'sel.collapseToStart();',
+    'sel.collapseToEnd();',
+    'sel.extend(n);',
+    'sel.selectAllChildren(n);',
+    'sel.setBaseAndExtent(a, 0, b, 0);',
+    'sel.setPosition(n);',
+    'sel.empty();',
+    'sel.deleteFromDocument();',
+    "sel.modify('move', 'forward', 'word');",
+  ];
+  describe.each(mailFiles)('in %s', (file) => {
+    it.each(rejected)('rejects %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(found.some((m) => m.message === mailMessage)).toBe(true);
+    });
+    it.each([
+      ['fetch("x");', 'This extension makes no network requests.'],
+      [
+        'browser.tabs.query({});',
+        'Use tabs only in open-dashboard.ts, capture/inject.ts, fill/inject.ts or mail/inject.ts.',
+      ],
+      [
+        'browser.scripting.executeScript({});',
+        'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.',
+      ],
+    ])('rejects %s with its existing message', async (code, message) => {
+      const found = await syntaxMessages(code, file);
+      // no-restricted-globals prefixes its own text to the custom message.
+      expect(found.some((m) => m.message.includes(message))).toBe(true);
+    });
+    it.each([
+      "doc.querySelectorAll('div.adn');",
+      "el.getAttribute('email');",
+      'const t = el.innerText;',
+      "String(window.getSelection() ?? '');",
+      "const out = { client: 'gmail', ...(t ? { text: t } : {}) };",
+      'let n = 0; n += 1;',
+      'const [a, b] = arr;',
+      'const { x } = o;',
+      'for (const n of nodes) {}',
+      'const { a = el.x } = o;',
+      'const o = { a: el.x };',
+      'text.slice(0, 4000);',
+    ])('allows %s', async (code) => {
+      const found = await syntaxMessages(code, file);
+      expect(
+        found.filter((m) => m.ruleId?.startsWith('no-restricted')),
+      ).toEqual([]);
+    });
+  });
+  it('does not reach other files', async () => {
+    const found = await syntaxMessages("el.value = 'x';", 'shell/ui/x.ts');
+    expect(found.some((m) => m.message === mailMessage)).toBe(false);
+  });
+});
+
+describe('greenhouse reader guard', { timeout: 60_000 }, () => {
+  const message = 'The Greenhouse reader only reads the page.';
+  const file = 'shell/capture/greenhouse.ts';
+  // Probe paths do not exist on disk, so switch type information off.
+  const syntaxLint = new ESLint({
+    cwd: resolve(import.meta.dirname, '..'),
+    overrideConfig: tseslint.configs.disableTypeChecked,
+  });
+  async function syntaxMessages(code: string, filePath: string) {
+    const [result] = await syntaxLint.lintText(code, { filePath });
+    const found = result?.messages ?? [];
+    expect(found.filter((m) => m.fatal)).toEqual([]);
+    return found;
+  }
+
+  it.each([
+    "el.innerHTML = '';",
+    "el.innerHTML += 'x';",
+    "el.textContent = 'x';",
+    "el.value = 'x';",
+    'el.count++;',
+    'delete el.x;',
+    '[el.x] = a;',
+    'for (el.x of y) {}',
+    "document.createElement('div');",
+    "el.setAttribute('a', 'b');",
+    'el.remove();',
+    'el.append(x);',
+    'el.outerHTML;',
+    'el.click();',
+    'el.focus();',
+    'el.dispatchEvent(e);',
+    "new Event('input');",
+    "el.addEventListener('x', f);",
+    'sel.removeAllRanges();',
+    'sel.selectAllChildren(el);',
+    "document.execCommand('copy');",
+    'console.log(1);',
+    'document.cookie;',
+    "localStorage.getItem('a');",
+    'Object.assign(el, {});',
+  ])('rejects %s', async (code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message === message)).toBe(true);
+  });
+  it.each([
+    'const h = el.innerHTML;',
+    "const t = (el.textContent ?? '').trim();",
+    "doc.querySelector('.job__title h1');",
+    'const t = doc.title;',
+    'const h = doc.location.hostname;',
+    'const r = { title };',
+  ])('allows %s', async (code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.filter((m) => m.ruleId?.startsWith('no-restricted'))).toEqual(
+      [],
+    );
+  });
+  it.each([
+    [
+      "navigator.sendBeacon('https://example.com');",
+      'This extension makes no network requests.',
+    ],
+    [
+      'browser.scripting.executeScript({});',
+      'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.',
+    ],
+  ])('rejects %s with its existing message', async (code, existing) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message.includes(existing))).toBe(true);
+  });
+  it.each(['const h = el.innerHTML;', "el.textContent = 'x';"])(
+    'does not reach other files: %s',
+    async (code) => {
+      const found = await syntaxMessages(code, 'shell/capture/extract.ts');
+      expect(found.some((m) => m.message === message)).toBe(false);
+    },
+  );
+  it('leaves the mail block unchanged', async () => {
+    const found = await syntaxMessages(
+      'const h = el.innerHTML;',
+      'shell/mail/page/x.ts',
+    );
+    expect(
+      found.some(
+        (m) =>
+          m.message === 'The mail page script only reads the open message.',
+      ),
+    ).toBe(true);
   });
 });
 

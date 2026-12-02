@@ -24,12 +24,18 @@ import { capturePage } from '../capture/inject';
 import type { CaptureOutcome } from '../capture/inject';
 import { createFillController } from '../fill/controller';
 import type { FillController } from '../fill/controller';
+import { createMailController } from '../mail/controller';
+import type { MailController } from '../mail/controller';
 import { openDashboard } from '../open-dashboard';
+import { MailSection } from './MailSection';
+import { startPopup } from './popup-start';
+import type { PopupMode } from './popup-start';
 import { useAppData } from './app-data';
 import { AnyoneHere } from './AnyoneHere';
 import { currentStatus, statusLabel } from '../../core/src/status';
 import { FillSection } from './FillSection';
 import { ToldPanel } from './ToldPanel';
+import { captureHeading, jobSourceOf } from './capture-view';
 import {
   FormLink,
   applicationLabel,
@@ -133,6 +139,10 @@ export function Popup(): VNode {
     });
   }
   const controller = controllerRef.current;
+  const mailRef = useRef<MailController | undefined>(undefined);
+  if (mailRef.current === undefined) mailRef.current = createMailController();
+  const mail = mailRef.current;
+  const [mode, setMode] = useState<'starting' | PopupMode>('starting');
 
   const [fillStatus, setFillStatus] = useState(() => controller.state().status);
   useEffect(() => {
@@ -185,7 +195,9 @@ export function Popup(): VNode {
     }
   });
 
-  useEffect(() => {
+  // Today's mount work: scan the form and read the page. Runs at most once,
+  // so a double click on "Save this page instead" cannot start it twice.
+  const startPage = (): void => {
     if (started.current) return;
     started.current = true;
     void controller.start();
@@ -194,6 +206,10 @@ export function Popup(): VNode {
       (err: unknown) =>
         setCapture({ status: 'failed', message: messageOf(err) }),
     );
+  };
+
+  useEffect(() => {
+    void startPopup({ isMail: () => mail.start(), startPage }).then(setMode);
   }, []);
 
   const save = (input: JobInput): void => {
@@ -250,6 +266,50 @@ export function Popup(): VNode {
       (err: unknown) => setOpenError(messageOf(err)),
     );
   };
+
+  const dashboardRow = (
+    <div class="popup-actions">
+      <Button variant="link" onClick={open}>
+        Open dashboard
+      </Button>
+      {openError ? (
+        <span class="field-error" role="alert">
+          {openError}
+        </span>
+      ) : null}
+    </div>
+  );
+
+  if (mode === 'starting') {
+    return (
+      <main class="popup">
+        <IndexCard edge="maroon">
+          <TypedLine>One moment…</TypedLine>
+        </IndexCard>
+      </main>
+    );
+  }
+
+  if (mode === 'mail') {
+    return (
+      <main class="popup">
+        <IndexCard edge="maroon">
+          <MailSection
+            controller={mail}
+            data={data}
+            deps={deps}
+            statusLabels={app.settings.statusLabels}
+            onApply={(build) => app.apply(build)}
+            onSavePage={() => {
+              setMode('page');
+              startPage();
+            }}
+          />
+          {dashboardRow}
+        </IndexCard>
+      </main>
+    );
+  }
 
   if (capture.status === 'reading') {
     return (
@@ -438,11 +498,7 @@ export function Popup(): VNode {
   }): Promise<boolean> =>
     runLink((d) => {
       const input: JobInput = {
-        source: captured
-          ? captured.source === 'jsonld'
-            ? 'jsonld'
-            : 'selection'
-          : 'paste',
+        source: captured ? jobSourceOf(captured.source) : 'paste',
         url: isHttp(outcomeUrl) ? outcomeUrl.trim() : undefined,
         relCanonical: captured?.relCanonical,
         title: names.title,
@@ -464,7 +520,7 @@ export function Popup(): VNode {
   let body: VNode;
   if (captured) {
     const input: JobInput = {
-      source: captured.source === 'jsonld' ? 'jsonld' : 'selection',
+      source: jobSourceOf(captured.source),
       url: captured.url,
       relCanonical: captured.relCanonical,
       title: captured.title,
@@ -474,7 +530,7 @@ export function Popup(): VNode {
     };
     body = (
       <section class="popup-capture">
-        <TypedLine>Found on page</TypedLine>
+        <TypedLine>{captureHeading(captured.source)}</TypedLine>
         <h2>{captured.title || 'Untitled posting'}</h2>
         {captured.companyName ? (
           <p>
@@ -662,16 +718,7 @@ export function Popup(): VNode {
             onApply={(build) => app.apply(build)}
           />
         ) : null}
-        <div class="popup-actions">
-          <Button variant="link" onClick={open}>
-            Open dashboard
-          </Button>
-          {openError ? (
-            <span class="field-error" role="alert">
-              {openError}
-            </span>
-          ) : null}
-        </div>
+        {dashboardRow}
       </IndexCard>
     </main>
   );

@@ -15,7 +15,7 @@ export interface CaptureApi {
   run(tabId: number): Promise<unknown>;
 }
 
-const SOURCES = ['jsonld', 'selection', 'none'] as const;
+const SOURCES = ['jsonld', 'greenhouse', 'selection', 'none'] as const;
 const TEXT_FIELDS = [
   'relCanonical',
   'title',

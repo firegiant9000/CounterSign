@@ -29,10 +29,27 @@ describe('fill section source', () => {
     expect(section).toMatch(/group\('Will fill', view\.willFill, true\)/);
   });
 
-  it('the popup starts the scan beside capture', () => {
-    const effect = /useEffect\(\(\) => \{[\s\S]*?\}, \[\]\)/.exec(popup);
+  it('startPage starts the scan beside capture', () => {
+    const fn = /const startPage = \(\): void => \{[\s\S]*?\n {2}\};/.exec(
+      popup,
+    );
+    expect(fn).not.toBeNull();
+    expect(fn?.[0]).toContain('.start()');
+    expect(fn?.[0]).toContain('capturePage()');
+  });
+
+  it('the mount effect asks startPopup and does not capture itself', () => {
+    // The one useEffect with an empty dependency list; no other useEffect
+    // may start inside the match.
+    const effect =
+      /useEffect\(\(\) => \{(?:(?!useEffect)[\s\S])*?\}, \[\]\)/.exec(popup);
     expect(effect).not.toBeNull();
-    expect(effect?.[0]).toContain('.start()');
-    expect(effect?.[0]).toContain('capturePage()');
+    expect(effect?.[0]).toContain('startPopup(');
+    expect(effect?.[0]).not.toContain('capturePage()');
+    expect(effect?.[0]).not.toContain('controller.start()');
+  });
+
+  it('capturePage() appears exactly once in the popup', () => {
+    expect(popup.match(/capturePage\(\)/g)).toHaveLength(1);
   });
 });
