@@ -177,6 +177,22 @@ describe('readGreenhouse', () => {
     expect('companyName' in (r as object)).toBe(false);
   });
 
+  it('loses only the description when its innerHTML getter throws', () => {
+    const doc = load('greenhouse.html');
+    const el = doc.querySelector('.job__description') as Element;
+    Object.defineProperty(el, 'innerHTML', {
+      get: () => {
+        throw new Error('x');
+      },
+      configurable: true,
+    });
+    const r = readGreenhouse(doc);
+    expect(r?.title).toBe('Robotics Engineer');
+    expect(r?.location).toBe('Springfield, Illinois, United States');
+    expect(r?.payHtml).toContain('$90,000');
+    expect('descriptionHtml' in (r as object)).toBe(false);
+  });
+
   it('returns undefined, without throwing, when location is null', () => {
     const doc = load('greenhouse.html');
     Object.defineProperty(doc, 'location', {

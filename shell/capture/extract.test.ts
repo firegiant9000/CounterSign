@@ -187,11 +187,9 @@ describe('extractPosting', () => {
     });
 
     it('ignores the selection when the reader succeeds', () => {
-      const selection = 'Picked text';
-      const r = extractPosting(load('greenhouse.html', GH_URL), selection);
+      const r = extractPosting(load('greenhouse.html', GH_URL), 'Picked text');
       expect(r.source).toBe('greenhouse');
       expect(r.text).not.toContain('Picked');
-      expect(selection).toBe('Picked text');
     });
 
     it('falls back to the selection off Greenhouse', () => {
@@ -257,6 +255,7 @@ describe('extractPosting', () => {
         '',
       );
       expect(r.text?.length).toBe(100_000);
+      expect(r.text?.endsWith(' $1')).toBe(true);
     });
 
     it('does not modify the page document', () => {

@@ -73,10 +73,18 @@ function extract(doc: Document, selection: string, url: string): CaptureResult {
     if (greenhouse.location !== undefined) {
       result.location = greenhouse.location;
     }
-    const parts = [greenhouse.descriptionHtml, greenhouse.payHtml]
-      .map((html) => (html === undefined ? undefined : htmlToText(html)))
-      .filter((part): part is string => part !== undefined);
-    if (parts.length > 0) result.text = cap(parts.join(' '));
+    const [description, pay] = [
+      greenhouse.descriptionHtml,
+      greenhouse.payHtml,
+    ].map((html) => (html === undefined ? undefined : htmlToText(html)));
+    if (description !== undefined && pay !== undefined) {
+      // Shorten the description so the pay range always survives the cap.
+      const room = MAX_POSTING_TEXT - pay.length - 1;
+      result.text =
+        room > 0 ? `${description.slice(0, room)} ${pay}` : cap(pay);
+    } else if (description !== undefined || pay !== undefined) {
+      result.text = cap((description ?? pay) as string);
+    }
     return result;
   }
 

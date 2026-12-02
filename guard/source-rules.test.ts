@@ -1394,6 +1394,8 @@ describe('greenhouse reader guard', { timeout: 60_000 }, () => {
     "el.value = 'x';",
     'el.count++;',
     'delete el.x;',
+    '[el.x] = a;',
+    'for (el.x of y) {}',
     "document.createElement('div');",
     "el.setAttribute('a', 'b');",
     'el.remove();',
