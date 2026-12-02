@@ -178,6 +178,21 @@ describe('parseExport', () => {
     expect(parsed.file.data.statements).toEqual([statement]);
   });
 
+  it('round-trips a greenhouse job capture source', () => {
+    const job = { id: 'j1', createdAt: T, source: 'greenhouse' as const };
+    const snap: Snapshot = {
+      ...emptySnapshot(),
+      jobs: [job],
+    };
+    const parsed = parseExport(
+      JSON.stringify(buildExport(snap, {}, { now: () => T })),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.file.data.jobs).toEqual([job]);
+    expect(parsed.file.data.jobs[0]?.source).toBe('greenhouse');
+  });
+
   it('round-trips a status event source', () => {
     const app = { id: 'a1', createdAt: T };
     const event = {
