@@ -63,6 +63,8 @@ function extract(doc: Document, selection: string, url: string): CaptureResult {
     return result;
   }
 
+  const trimmed = typeof selection === 'string' ? selection.trim() : '';
+
   const greenhouse = readGreenhouse(doc);
   if (greenhouse) {
     result.source = 'greenhouse';
@@ -84,11 +86,13 @@ function extract(doc: Document, selection: string, url: string): CaptureResult {
         room > 0 ? `${description.slice(0, room)} ${pay}` : cap(pay);
     } else if (description !== undefined || pay !== undefined) {
       result.text = cap((description ?? pay) as string);
+    } else if (trimmed !== '') {
+      // The reader found no text, so the owner's selection supplies it.
+      result.text = cap(trimmed);
     }
     return result;
   }
 
-  const trimmed = typeof selection === 'string' ? selection.trim() : '';
   if (trimmed !== '') {
     result.source = 'selection';
     result.text = cap(trimmed);

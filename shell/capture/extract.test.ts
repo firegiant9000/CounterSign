@@ -186,10 +186,38 @@ describe('extractPosting', () => {
       expect('text' in r).toBe(false);
     });
 
-    it('ignores the selection when the reader succeeds', () => {
+    it('ignores the selection when the reader found text', () => {
       const r = extractPosting(load('greenhouse.html', GH_URL), 'Picked text');
       expect(r.source).toBe('greenhouse');
       expect(r.text).not.toContain('Picked');
+    });
+
+    it('uses the selection as the text when the reader found a title only', () => {
+      const r = extractPosting(
+        inline(`<html><body>${GH_TITLE}</body></html>`),
+        '  Picked text  ',
+      );
+      expect(r.source).toBe('greenhouse');
+      expect(r.title).toBe('Robotics Engineer');
+      expect(r.text).toBe('Picked text');
+    });
+
+    it('has no text key for a title-only page with a blank selection', () => {
+      const r = extractPosting(
+        inline(`<html><body>${GH_TITLE}</body></html>`),
+        ' \n ',
+      );
+      expect(r.source).toBe('greenhouse');
+      expect('text' in r).toBe(false);
+    });
+
+    it('caps a selection used as the text', () => {
+      const r = extractPosting(
+        inline(`<html><body>${GH_TITLE}</body></html>`),
+        'x'.repeat(100_001),
+      );
+      expect(r.source).toBe('greenhouse');
+      expect(r.text).toHaveLength(100_000);
     });
 
     it('falls back to the selection off Greenhouse', () => {
