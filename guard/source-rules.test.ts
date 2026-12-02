@@ -1372,6 +1372,96 @@ describe('mail page guard', { timeout: 60_000 }, () => {
   });
 });
 
+describe('greenhouse reader guard', { timeout: 60_000 }, () => {
+  const message = 'The Greenhouse reader only reads the page.';
+  const file = 'shell/capture/greenhouse.ts';
+  // Probe paths do not exist on disk, so switch type information off.
+  const syntaxLint = new ESLint({
+    cwd: resolve(import.meta.dirname, '..'),
+    overrideConfig: tseslint.configs.disableTypeChecked,
+  });
+  async function syntaxMessages(code: string, filePath: string) {
+    const [result] = await syntaxLint.lintText(code, { filePath });
+    const found = result?.messages ?? [];
+    expect(found.filter((m) => m.fatal)).toEqual([]);
+    return found;
+  }
+
+  it.each([
+    "el.innerHTML = '';",
+    "el.innerHTML += 'x';",
+    "el.textContent = 'x';",
+    "el.value = 'x';",
+    'el.count++;',
+    'delete el.x;',
+    "document.createElement('div');",
+    "el.setAttribute('a', 'b');",
+    'el.remove();',
+    'el.append(x);',
+    'el.outerHTML;',
+    'el.click();',
+    'el.focus();',
+    'el.dispatchEvent(e);',
+    "new Event('input');",
+    "el.addEventListener('x', f);",
+    'sel.removeAllRanges();',
+    'sel.selectAllChildren(el);',
+    "document.execCommand('copy');",
+    'console.log(1);',
+    'document.cookie;',
+    "localStorage.getItem('a');",
+    'Object.assign(el, {});',
+  ])('rejects %s', async (code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message === message)).toBe(true);
+  });
+  it.each([
+    'const h = el.innerHTML;',
+    "const t = (el.textContent ?? '').trim();",
+    "doc.querySelector('.job__title h1');",
+    'const t = doc.title;',
+    'const h = doc.location.hostname;',
+    'const r = { title };',
+  ])('allows %s', async (code) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.filter((m) => m.ruleId?.startsWith('no-restricted'))).toEqual(
+      [],
+    );
+  });
+  it.each([
+    [
+      "navigator.sendBeacon('https://example.com');",
+      'This extension makes no network requests.',
+    ],
+    [
+      'browser.scripting.executeScript({});',
+      'Inject only through shell/capture/inject.ts, shell/fill/inject.ts or shell/mail/inject.ts.',
+    ],
+  ])('rejects %s with its existing message', async (code, existing) => {
+    const found = await syntaxMessages(code, file);
+    expect(found.some((m) => m.message.includes(existing))).toBe(true);
+  });
+  it.each(['const h = el.innerHTML;', "el.textContent = 'x';"])(
+    'does not reach other files: %s',
+    async (code) => {
+      const found = await syntaxMessages(code, 'shell/capture/extract.ts');
+      expect(found.some((m) => m.message === message)).toBe(false);
+    },
+  );
+  it('leaves the mail block unchanged', async () => {
+    const found = await syntaxMessages(
+      'const h = el.innerHTML;',
+      'shell/mail/page/x.ts',
+    );
+    expect(
+      found.some(
+        (m) =>
+          m.message === 'The mail page script only reads the open message.',
+      ),
+    ).toBe(true);
+  });
+});
+
 describe(
   'core/ restrictions still bite alongside the network rules',
   { timeout: 60_000 },

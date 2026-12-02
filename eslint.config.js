@@ -189,7 +189,7 @@ const fillPlainEventCtorSyntax = asFillSyntax([
   `NewExpression[callee.property.name='Event']${notInputOrChange}`,
   `NewExpression[callee.property.value='Event']${notInputOrChange}`,
 ]);
-const domSelectorList = memberSelectors([
+const DOM_NAMES = [
   'createElement',
   'setAttribute',
   'removeAttribute',
@@ -223,7 +223,8 @@ const domSelectorList = memberSelectors([
   'write',
   'writeln',
   'normalize',
-]);
+];
+const domSelectorList = memberSelectors(DOM_NAMES);
 const fillDomSyntax = asFillSyntax(domSelectorList);
 // classList and style are readable, but changing them is not.
 /**
@@ -362,7 +363,7 @@ const leakSelectorList = [
 const fillLeakSyntax = asFillSyntax(leakSelectorList);
 // Mail-only bans: no member assignment of any kind, no delete, no change to
 // the selection, and no dispatch or event constructor (no exception).
-const mailOnlySyntax = asMailSyntax([
+const readOnlySelectorList = [
   "AssignmentExpression[left.type='MemberExpression']",
   "UpdateExpression[argument.type='MemberExpression']",
   "UnaryExpression[operator='delete']",
@@ -388,7 +389,8 @@ const mailOnlySyntax = asMailSyntax([
     'deleteFromDocument',
     'modify',
   ]),
-]);
+];
+const mailOnlySyntax = asMailSyntax(readOnlySelectorList);
 const mailSyntax = [
   ...asMailSyntax(callSelectorList),
   ...asMailSyntax(actionSelectorList),
@@ -398,6 +400,26 @@ const mailSyntax = [
   ...asMailSyntax(mutationSelectorList),
   ...asMailSyntax(leakSelectorList),
   ...mailOnlySyntax,
+];
+// The Greenhouse reader (shell/capture/greenhouse.ts) reads the job page and
+// changes nothing. It may read innerHTML; writing it is still caught by the
+// member-assignment selector in readOnlySelectorList.
+const GREENHOUSE_MESSAGE = 'The Greenhouse reader only reads the page.';
+/** @param {string[]} selectors */
+const asGreenhouseSyntax = (selectors) =>
+  selectors.map((selector) => ({ selector, message: GREENHOUSE_MESSAGE }));
+const greenhouseDomSelectorList = memberSelectors(
+  DOM_NAMES.filter((name) => name !== 'innerHTML'),
+);
+const greenhouseSyntax = [
+  ...asGreenhouseSyntax(callSelectorList),
+  ...asGreenhouseSyntax(actionSelectorList),
+  ...asGreenhouseSyntax(dispatchSelectorList),
+  ...asGreenhouseSyntax(eventCtorSelectorList),
+  ...asGreenhouseSyntax(greenhouseDomSelectorList),
+  ...asGreenhouseSyntax(mutationSelectorList),
+  ...asGreenhouseSyntax(leakSelectorList),
+  ...asGreenhouseSyntax(readOnlySelectorList),
 ];
 
 export default defineConfig(
@@ -773,6 +795,28 @@ export default defineConfig(
         ...fillNameSyntax,
         ...mailNameSyntax,
         ...mailSyntax,
+      ],
+    },
+  },
+  // The Greenhouse reader only reads the job page. Same shared lists as the
+  // mail block, then the Greenhouse lists.
+  {
+    files: ['shell/capture/greenhouse.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...networkSyntax,
+        ...notificationsSyntax,
+        ...downloadSyntax,
+        ...navigationSyntax,
+        ...applyImportSyntax,
+        ...fillCallerSyntax,
+        ...mailCallerSyntax,
+        ...tabsSyntax,
+        ...scriptingSyntax,
+        ...fillNameSyntax,
+        ...mailNameSyntax,
+        ...greenhouseSyntax,
       ],
     },
   },
