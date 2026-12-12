@@ -106,11 +106,10 @@ Any other value is not imported and appears under "Skipped" in the report.
 
 After version 1, in this order. Polish comes first: the biggest chore today is typing the same information by hand, into application forms and into Countersign. The UI overhaul, form filling, fill records (see "Fill a form" above) and the daily reminder are done.
 
-1. Recruiter-email status button: clicked while an email is open, it suggests a status change. No mailbox login, no filing of email threads.
-2. Resume profiles: several resume variants. Canonical answers stay global.
-3. Story bank: who heard which story.
-4. Application windows on target companies.
-5. A dated activity export.
+1. Resume profiles: several resume variants. Canonical answers stay global.
+2. Story bank: who heard which story.
+3. Application windows on target companies.
+4. A dated activity export.
 
 None of these exists yet.
 
