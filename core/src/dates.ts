@@ -41,25 +41,24 @@ export function daysBetween(
   to: LocalDate,
 ): number | undefined {
   if (!isLocalDate(from) || !isLocalDate(to)) return undefined;
-  const utc = (d: LocalDate): number =>
-    Date.UTC(
-      Number(d.slice(0, 4)),
-      Number(d.slice(5, 7)) - 1,
-      Number(d.slice(8, 10)),
-    );
-  return Math.round((utc(to) - utc(from)) / 86_400_000);
+  return Math.round((utcMs(to, 0) - utcMs(from, 0)) / 86_400_000);
+}
+
+/** UTC midnight of `d` plus `dayOffset` days. setUTCFullYear avoids Date.UTC mapping years 0-99 to 1900-1999. */
+function utcMs(d: LocalDate, dayOffset: number): number {
+  const date = new Date(0);
+  date.setUTCFullYear(
+    Number(d.slice(0, 4)),
+    Number(d.slice(5, 7)) - 1,
+    Number(d.slice(8, 10)) + dayOffset,
+  );
+  return date.getTime();
 }
 
 /** `day` shifted by `days` calendar days; undefined if `day` is not a real day. Timezone-free. */
 export function addDays(day: LocalDate, days: number): LocalDate | undefined {
   if (!isLocalDate(day) || !Number.isFinite(days)) return undefined;
-  const shifted = new Date(
-    Date.UTC(
-      Number(day.slice(0, 4)),
-      Number(day.slice(5, 7)) - 1,
-      Number(day.slice(8, 10)) + Math.trunc(days),
-    ),
-  );
+  const shifted = new Date(utcMs(day, Math.trunc(days)));
   const year = String(shifted.getUTCFullYear()).padStart(4, '0');
   const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
   const date = String(shifted.getUTCDate()).padStart(2, '0');
