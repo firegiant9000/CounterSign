@@ -8,6 +8,9 @@ describe('route', () => {
     ['#/applications', { page: 'applications' }],
     ['#/applications/abc-123', { page: 'application', id: 'abc-123' }],
     ['#/applications/a%20b', { page: 'application', id: 'a b' }],
+    ['#/applications/', { page: 'applications' }],
+    ['#/applications/%E0%A4%A', { page: 'applications' }],
+    ['#/applications/x/y', { page: 'applications' }],
     ['#/answers', { page: 'answers' }],
     ['#/data', { page: 'data' }],
     ['#/settings', { page: 'settings' }],
@@ -38,6 +41,7 @@ describe('route', () => {
   it('round-trips through routeHref', () => {
     for (const r of [
       { page: 'application', id: 'a b' },
+      { page: 'application', id: 'a/1' },
       { page: 'pack', id: 'a/1' },
       { page: 'answers' },
       { page: 'settings' },
