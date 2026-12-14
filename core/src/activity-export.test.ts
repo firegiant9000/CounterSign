@@ -80,6 +80,47 @@ describe('activityCsv', () => {
     expect(out[3]).toMatch(/^2026-02-03,round,/);
   });
 
+  it('writes an empty kind for anything that is not a known kind', () => {
+    const snap = {
+      ...emptySnapshot(),
+      statusEvents: [
+        {
+          id: 's1',
+          createdAt: local(3, 10, 9, 0),
+          occurredOn: '2026-03-10',
+          status: 'PLANTED-FREE-TEXT',
+        },
+      ],
+      contactEvents: [
+        {
+          id: 'c1',
+          createdAt: local(3, 10, 9, 0),
+          occurredOn: '2026-03-10',
+          kind: 'PLANTED-FREE-TEXT',
+        },
+      ],
+      rounds: [
+        {
+          id: 'r1',
+          createdAt: local(3, 10, 9, 0),
+          date: '2026-03-10',
+          kind: 'PLANTED-FREE-TEXT',
+        },
+      ],
+    } as unknown as Snapshot;
+    const csv = activityCsv(snap);
+    expect(csv).not.toContain('PLANTED');
+    expect(lines(csv)).toHaveLength(4);
+  });
+
+  it('skips a row whose date cannot be computed', () => {
+    const snap: Snapshot = {
+      ...emptySnapshot(),
+      statusEvents: [{ id: 's1', createdAt: 'not a date', status: 'applied' }],
+    };
+    expect(lines(activityCsv(snap))).toEqual([HEADER]);
+  });
+
   it('leaves voided events out', () => {
     const snap: Snapshot = {
       ...emptySnapshot(),
