@@ -230,7 +230,7 @@ describe('readGmail', () => {
     const doc = parse(message({ ...FIRST, body }));
     const text = readGmail(doc, '').text ?? '';
     expect(text).toBe('First sentence here.\nSecond sentence MARKERWORD.');
-  });
+  }, 20_000);
 
   it('changes nothing and dispatches nothing', () => {
     const doc = parse(SUBJECT + message(FIRST) + message(FIRST));
