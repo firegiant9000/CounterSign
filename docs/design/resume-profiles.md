@@ -4,7 +4,7 @@ Status: design note, no code yet. This is item 1 of "What is next" in the README
 
 ## Decided (2026-12-12)
 
-On 2026-12-12 the owner approved this note on three points. The note states those points and nothing more.
+On 2026-12-12 the owner said yes to question CS07, which asked for this note to cover three points. The note states those points and nothing more.
 
 1. **A variant maps to applications.** There are several resume variants, and an application is sent with one of them.
 2. **Canonical answers stay global.**
