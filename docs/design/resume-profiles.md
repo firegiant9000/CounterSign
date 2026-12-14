@@ -4,18 +4,18 @@ Status: design note, no code yet. This is item 1 of "What is next" in the README
 
 ## Decided (2026-12-12)
 
-The owner approved writing this note with three points. This note states those points and nothing more.
+On 2026-12-12 the owner approved this note on three points. The note states those points and nothing more.
 
-1. **A variant maps to applications.** You keep several resume variants. Each application records the one variant it was sent with.
-2. **Canonical answers stay global.** There is one set of canonical answers, not one set per variant. Choosing a variant never changes which answer is used for a question.
-3. **Past applications keep their variant.** Adding, changing or removing a variant later does not change which variant a past application shows as sent.
+1. **A variant maps to applications.** There are several resume variants, and an application is sent with one of them.
+2. **Canonical answers stay global.**
+3. **Past applications keep the variant they were sent with.**
 
 ## What exists today
 
 - `Application.resumeDocumentId` (`core/src/types.ts:25`) already points an application at one `DocumentRecord`. `coverLetterDocumentId` does the same for a cover letter.
 - `DocumentRecord` (`core/src/types.ts:44-48`) holds `label`, `fileName` and `sha256`.
 - `CanonicalAnswer` (`core/src/types.ts:67-74`) has no link to a document or a variant. It keeps earlier values in `history` (`docs/ARCHITECTURE.md:55`).
-- No record type or field names a resume variant or profile. The README (line 114) says "None of these exists yet."
+- No record type or field names a resume variant or a resume profile. `ProfileField` (`core/src/types.ts:120`) is a key, label and value record and has nothing to do with resumes. The README (line 114) says "None of these exists yet."
 
 ## Open questions
 
@@ -28,3 +28,5 @@ Nothing has been decided on these yet:
 5. Does form filling pick the resume file from the application's variant?
 6. Does the export or backup format need a schema version bump for a new field or store?
 7. Can a cover letter have variants too, or only a resume?
+8. Does "global" mean that choosing a variant never changes which canonical answer fills a question, or may a variant override some answers?
+9. When a variant is changed or removed later, what does a past application show?
