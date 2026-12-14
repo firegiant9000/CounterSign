@@ -7,14 +7,14 @@ Status: design note, no code yet. This is item 2 of "What is next" in the README
 On 2026-12-12 the owner chose option A in question CS08. A records who heard which story as **story links on a round**. Option B kept it as free text. This note covers only what A says:
 
 - A story that was told in an interview is linked to the round where it was told.
-- The people who heard it are that round's interviewers, through `Round.interviewerIds`.
+- The fields this needs are the round and its interviewers in `Round.interviewerIds`. Whether every interviewer on a round heard the story is still open (questions 3 and 5).
 
 The note does not decide field names, storage or UI.
 
 ## What exists today
 
 - `Round` (`core/src/types.ts:126-137`) has `applicationId`, `date`, `interviewerIds?: Id[]` and a free-text `debriefStoriesUsed?: string`.
-- `interviewerIds` holds contact ids. The fixtures and the demo use contact ids such as `con-2` (`core/fixtures/v3-export.fixture.json:201`). When a round is saved, missing and repeated ids are dropped (`core/src/rounds.test.ts:86-92`).
+- `interviewerIds` holds contact ids. The fixture uses `con-2` and `con-3` (`core/fixtures/v3-export.fixture.json:201`), and the demo uses `demo-contact-1` (`core/src/demo.ts:390`). When a round is saved, missing and repeated ids are dropped (`core/src/rounds.test.ts:86-92`).
 - `Story` (`core/src/types.ts:138-145`) has a title, situation, task, action, result and tags, and no link to rounds or people.
 - No field links a story to a round today.
 
