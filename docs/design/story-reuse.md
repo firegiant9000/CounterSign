@@ -29,6 +29,7 @@ This example only shows what option A needs. It is not a schema.
 - "Has Contact Y heard it?" is yes, because Y is in `interviewerIds` of a round that links the story.
 
 The only data needed is:
+
 - the link from a round to a story;
 - the round's `interviewerIds`;
 - optionally, the round's `applicationId`, to group the rounds by company.
