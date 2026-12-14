@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  browser: {} as Record<string, unknown>,
+  browser: {},
 }));
 
 vi.mock('wxt/browser', () => ({ browser: mocks.browser }));
@@ -21,13 +21,18 @@ function startSave(options: {
     return 'blob:test';
   });
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-  const noop = { addListener: () => undefined, removeListener: () => undefined };
-  mocks.browser[API_KEY] = {
-    download: () => new Promise<number>(() => undefined),
-    search: () => Promise.resolve([]),
-    onChanged: noop,
-    onErased: noop,
+  const noop = {
+    addListener: () => undefined,
+    removeListener: () => undefined,
   };
+  Object.assign(mocks.browser, {
+    [API_KEY]: {
+      download: () => new Promise<number>(() => undefined),
+      search: () => Promise.resolve([]),
+      onChanged: noop,
+      onErased: noop,
+    },
+  });
   void browserFileSaver().save('a.file', 'x', options);
   return seen;
 }

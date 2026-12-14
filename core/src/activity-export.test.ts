@@ -47,7 +47,12 @@ describe('activityCsv', () => {
     const snap: Snapshot = {
       ...emptySnapshot(),
       rounds: [
-        { id: 'r1', createdAt: local(1, 1, 9, 0), date: '2026-02-03', kind: 'phone_screen' },
+        {
+          id: 'r1',
+          createdAt: local(1, 1, 9, 0),
+          date: '2026-02-03',
+          kind: 'phone_screen',
+        },
       ],
       contactEvents: [
         {
