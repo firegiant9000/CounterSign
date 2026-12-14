@@ -1,5 +1,6 @@
 import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { activityCsv } from '../../core/src/activity-export';
 import { toLocalDate } from '../../core/src/dates';
 import {
   buildDemoOps,
@@ -11,6 +12,7 @@ import { emptiedStores, parseExport } from '../../core/src/export';
 import type { ExportFile } from '../../core/src/export';
 import { STORES } from '../../core/src/schema';
 import type { StoreName } from '../../core/src/types';
+import { browserFileSaver } from '../files/download';
 import { requestPersistence } from '../storage/persistence';
 import type { PersistenceState } from '../storage/persistence';
 import { useAppData } from './app-data';
@@ -155,6 +157,22 @@ export function DataPage(): VNode {
     }
   };
 
+  const exportActivity = async (): Promise<void> => {
+    if (!startAction()) return;
+    setOutcome({ exportError: undefined });
+    try {
+      await browserFileSaver().save(
+        `countersign-activity-${toLocalDate(new Date())}.csv`,
+        activityCsv(data),
+        { saveAs: true, type: 'text/csv' },
+      );
+    } catch (err) {
+      setOutcome({ exportError: reasonOf(err) });
+    } finally {
+      endAction();
+    }
+  };
+
   const chooseFile = async (event: Event): Promise<void> => {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -270,6 +288,19 @@ export function DataPage(): VNode {
           }}
         >
           Export data
+        </Button>
+        <p>
+          Or save a dated list of your status changes, contact events and
+          interview rounds as a CSV file. Notes, answers and contact names are
+          not included.
+        </p>
+        <Button
+          disabled={busy}
+          onClick={() => {
+            void exportActivity();
+          }}
+        >
+          Export activity (CSV)
         </Button>
         {exportError ? <span class="field-error">{exportError}</span> : null}
       </IndexCard>
