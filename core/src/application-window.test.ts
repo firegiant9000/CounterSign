@@ -25,7 +25,7 @@ function put(ops: WriteOp[]): Company {
   if (ops.length !== 1 || !op || op.kind !== 'put') {
     throw new Error('expected exactly one put');
   }
-  return op.record as Company;
+  return op.record;
 }
 
 function withStored(value: unknown): Company {
@@ -36,14 +36,10 @@ describe('readApplicationWindow', () => {
   it('reads exactly three states', () => {
     expect(readApplicationWindow(base)).toEqual({ state: 'unknown' });
     expect(
-      readApplicationWindow(
-        withStored({ state: 'closes', on: '2026-03-01' }),
-      ),
+      readApplicationWindow(withStored({ state: 'closes', on: '2026-03-01' })),
     ).toEqual({ state: 'closes', on: '2026-03-01' });
     expect(
-      readApplicationWindow(
-        withStored({ state: 'reopens', on: '2026-04-01' }),
-      ),
+      readApplicationWindow(withStored({ state: 'reopens', on: '2026-04-01' })),
     ).toEqual({ state: 'reopens', on: '2026-04-01' });
   });
 
@@ -77,16 +73,25 @@ describe('applicationWindowText', () => {
 
   it('reads a future or same-day close as Closes on', () => {
     expect(
-      applicationWindowText({ state: 'closes', on: '2026-06-02' }, '2026-06-01'),
+      applicationWindowText(
+        { state: 'closes', on: '2026-06-02' },
+        '2026-06-01',
+      ),
     ).toBe('Closes on 2026-06-02');
     expect(
-      applicationWindowText({ state: 'closes', on: '2026-06-01' }, '2026-06-01'),
+      applicationWindowText(
+        { state: 'closes', on: '2026-06-01' },
+        '2026-06-01',
+      ),
     ).toBe('Closes on 2026-06-01');
   });
 
   it('reads a passed close as Closed on', () => {
     expect(
-      applicationWindowText({ state: 'closes', on: '2026-05-31' }, '2026-06-01'),
+      applicationWindowText(
+        { state: 'closes', on: '2026-05-31' },
+        '2026-06-01',
+      ),
     ).toBe('Closed on 2026-05-31');
   });
 
