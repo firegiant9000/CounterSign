@@ -161,6 +161,7 @@ export function dataset(seed: number): {
       name: text(),
       anyoneHere: 'checked_nobody',
       isTarget: flag(),
+      applicationWindow: { state: 'closes', on: '2026-01-31' },
     }),
     applications: (index) => ({
       companyId: link('companies'),
