@@ -27,9 +27,12 @@ function dayOf(given: string | undefined, createdAt: string): LocalDate {
   return Number.isNaN(made.getTime()) ? '' : toLocalDate(made);
 }
 
-/** Quote when needed, and defuse cells a spreadsheet would run as a formula. */
-function cell(value: string): string {
-  let text = value;
+/**
+ * Quote when needed, and defuse cells a spreadsheet would run as a formula.
+ * Imported records are not schema-checked, so a non-string becomes an empty cell.
+ */
+function cell(value: unknown): string {
+  let text = typeof value === 'string' ? value : '';
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

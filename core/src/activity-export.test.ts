@@ -183,6 +183,28 @@ describe('activityCsv', () => {
     },
   );
 
+  it.each([[['a,b']], [42], [{ id: 'a1' }], [null]])(
+    'writes an empty id instead of failing when an imported id is %j',
+    (value) => {
+      const snap = {
+        ...emptySnapshot(),
+        statusEvents: [
+          {
+            id: 's1',
+            createdAt: local(3, 10, 9, 0),
+            occurredOn: '2026-03-10',
+            status: 'applied',
+            applicationId: value,
+          },
+        ],
+      } as unknown as Snapshot;
+      expect(lines(activityCsv(snap))).toEqual([
+        HEADER,
+        '2026-03-10,status,applied,',
+      ]);
+    },
+  );
+
   it('never outputs notes, answers or contact names', () => {
     const base = emptySnapshot();
     const snap: Snapshot = {
