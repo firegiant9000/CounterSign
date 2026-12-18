@@ -15,6 +15,8 @@ export interface Company extends BaseRecord {
   name?: string;
   anyoneHere?: 'checked_nobody';
   isTarget?: boolean;
+  /** Missing means unknown. Read it with readApplicationWindow. */
+  applicationWindow?: { state: 'closes' | 'reopens'; on: LocalDate };
 }
 export interface Application extends BaseRecord {
   companyId?: Id;

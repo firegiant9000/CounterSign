@@ -6,7 +6,12 @@ export interface FileSaver {
   save(
     path: string,
     text: string,
-    options: { saveAs: boolean; conflictAction?: 'uniquify' | 'overwrite' },
+    options: {
+      saveAs: boolean;
+      conflictAction?: 'uniquify' | 'overwrite';
+      // File type; application/json when omitted.
+      type?: string;
+    },
   ): Promise<void>;
 }
 
@@ -20,7 +25,7 @@ export function browserFileSaver(): FileSaver {
     save: (path, text, options) =>
       new Promise<void>((resolve, reject) => {
         const url = URL.createObjectURL(
-          new Blob([text], { type: 'application/json' }),
+          new Blob([text], { type: options.type ?? 'application/json' }),
         );
         if (!url.startsWith('blob:')) {
           URL.revokeObjectURL(url);

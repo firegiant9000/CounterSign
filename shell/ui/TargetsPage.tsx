@@ -5,7 +5,15 @@ import {
   setTargetOps,
   targetCompanies,
 } from '../../core/src/targets';
-import type { Id } from '../../core/src/types';
+import {
+  applicationWindowText,
+  clearApplicationWindowOps,
+  readApplicationWindow,
+  setApplicationWindowOps,
+  type KnownWindowState,
+} from '../../core/src/application-window';
+import { toLocalDate } from '../../core/src/dates';
+import type { Company, Id } from '../../core/src/types';
 import { useAppData } from './app-data';
 import { Button } from './components/Button';
 import { CardSection, IndexCard } from './components/IndexCard';
@@ -33,6 +41,63 @@ function isWebUrl(url: string): boolean {
 function savedOn(createdAt: unknown): string {
   const at = new Date(str(createdAt));
   return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString();
+}
+
+function WindowEditor(props: {
+  company: Company;
+  busy: boolean;
+  onSave: (state: KnownWindowState, on: string) => void;
+  onClear: () => void;
+}): VNode {
+  const current = readApplicationWindow(props.company);
+  const [state, setState] = useState<KnownWindowState>(
+    current.state === 'reopens' ? 'reopens' : 'closes',
+  );
+  const [on, setOn] = useState(current.state === 'unknown' ? '' : current.on);
+  return (
+    <CardSection title={<h3>Application window</h3>}>
+      <TypedLine>
+        {applicationWindowText(current, toLocalDate(new Date()))}
+      </TypedLine>
+      <Field label="Window">
+        <select
+          value={state}
+          disabled={props.busy}
+          onChange={(e) =>
+            setState(e.currentTarget.value === 'reopens' ? 'reopens' : 'closes')
+          }
+        >
+          <option value="closes">Closes on</option>
+          <option value="reopens">Reopens on</option>
+        </select>
+      </Field>
+      <Field label="Date">
+        <input
+          type="date"
+          value={on}
+          disabled={props.busy}
+          onInput={(e) => setOn(e.currentTarget.value)}
+        />
+      </Field>
+      <p>
+        <Button disabled={props.busy} onClick={() => props.onSave(state, on)}>
+          Save window
+        </Button>{' '}
+        {current.state === 'unknown' ? null : (
+          <Button
+            variant="danger"
+            disabled={props.busy}
+            onClick={() => {
+              setOn('');
+              props.onClear();
+            }}
+          >
+            Clear window
+          </Button>
+        )}
+      </p>
+    </CardSection>
+  );
 }
 
 export function TargetsPage(): VNode {
@@ -76,6 +141,30 @@ export function TargetsPage(): VNode {
       appData.apply((d) => {
         const fresh = d.companies.find((c) => c.id === id);
         return fresh ? setTargetOps(fresh, false) : [];
+      }),
+    );
+  };
+
+  const onSaveWindow = async (
+    id: Id,
+    state: KnownWindowState,
+    on: string,
+  ): Promise<void> => {
+    if (inFlight.current) return;
+    await run(() =>
+      appData.apply((d) => {
+        const fresh = d.companies.find((c) => c.id === id);
+        return fresh ? setApplicationWindowOps(fresh, state, on) : [];
+      }),
+    );
+  };
+
+  const onClearWindow = async (id: Id): Promise<void> => {
+    if (inFlight.current) return;
+    await run(() =>
+      appData.apply((d) => {
+        const fresh = d.companies.find((c) => c.id === id);
+        return fresh ? clearApplicationWindowOps(fresh) : [];
       }),
     );
   };
@@ -130,6 +219,12 @@ export function TargetsPage(): VNode {
             >
               Remove target
             </Button>
+            <WindowEditor
+              company={company}
+              busy={busy}
+              onSave={(state, on) => void onSaveWindow(company.id, state, on)}
+              onClear={() => void onClearWindow(company.id)}
+            />
             <CardSection title={<h3>Contacts</h3>}>
               {contacts.length === 0 ? (
                 <TypedLine>No contacts yet.</TypedLine>
